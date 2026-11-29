@@ -1,7 +1,8 @@
 // Shared by the CI (PR title) and issue validation workflows via actions/github-script.
 const ALLOWED_SCOPES = [
   'global', 'account', 'auth', 'client', 'club', 'neis', 'oauth', 'project',
-  'student', 'utility', 'web', 'openapi', 'ci/cd', 'application', 'event',
+  'student', 'utility', 'teacher', 'userinfo', 'shared', 'ksp',
+  'web', 'openapi', 'ci/cd', 'application', 'event',
 ];
 const TITLE_PATTERN = /^\[([^\]]+)\]\s+(.+)$/;
 const VERSION_PATTERN = /^v\d{8}\.\d+$/;
