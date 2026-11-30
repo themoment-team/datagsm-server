@@ -58,14 +58,24 @@ class GithubAppTokenProvider(
 
     fun getInstallationToken(installationId: Long): String {
         val now = clock.instant()
+        findValidInstallationToken(installationId, now)?.let { return it }
+
+        // 화면 하나가 여러 레포를 동시에 조회해도 같은 설치에 토큰을 한 번만 발급하도록 발급 구간을 직렬화한다
+        synchronized(installationTokens) {
+            findValidInstallationToken(installationId, clock.instant())?.let { return it }
+            val response = githubApiClient.createInstallationToken(getAppJwt(), installationId)
+            installationTokens[installationId] = CachedToken(response.token, response.expiresAt)
+            return response.token
+        }
+    }
+
+    private fun findValidInstallationToken(
+        installationId: Long,
+        now: Instant,
+    ): String? =
         installationTokens[installationId]
             ?.takeIf { it.isValidAt(now, INSTALLATION_TOKEN_REFRESH_MARGIN) }
-            ?.let { return it.value }
-
-        val response = githubApiClient.createInstallationToken(getAppJwt(), installationId)
-        installationTokens[installationId] = CachedToken(response.token, response.expiresAt)
-        return response.token
-    }
+            ?.value
 
     private fun requireConfiguredApp(): HarnessEnvironment.GithubApp {
         val githubApp = harnessEnvironment.githubApp

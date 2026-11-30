@@ -19,6 +19,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Base64
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.concurrent.thread
 
 class GithubAppTokenProviderTest :
     DescribeSpec({
@@ -107,6 +109,22 @@ class GithubAppTokenProviderTest :
             }
 
             describe("getInstallationToken 메서드는") {
+
+                context("같은 설치의 토큰을 여러 요청이 동시에 처음 요청하면") {
+                    it("토큰을 한 번만 발급해야 한다") {
+                        every { mockGithubApiClient.createInstallationToken(any(), 7L) } answers {
+                            Thread.sleep(50)
+                            GithubInstallationTokenApiResponse("ghs_once", clock.now.plus(Duration.ofHours(1)))
+                        }
+
+                        val tokens = ConcurrentLinkedQueue<String>()
+                        val threads = (1..8).map { thread { tokens += tokenProvider.getInstallationToken(7L) } }
+                        threads.forEach { it.join() }
+
+                        tokens.toSet() shouldBe setOf("ghs_once")
+                        verify(exactly = 1) { mockGithubApiClient.createInstallationToken(any(), 7L) }
+                    }
+                }
 
                 context("설치 토큰을 처음 요청하면") {
                     it("App JWT로 토큰을 발급받고 만료 5분 전까지 다시 쓴다") {

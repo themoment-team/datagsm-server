@@ -18,6 +18,9 @@ data class HarnessEnvironment(
     ) {
         val isConfigured: Boolean
             get() = id.isNotBlank() && privateKey.isNotBlank()
+
+        // data class 기본 toString이 로그나 예외 메시지로 개인 키를 내보내지 않게 가린다
+        override fun toString(): String = "GithubApp(id=$id, privateKey=${if (privateKey.isBlank()) "" else "[MASKED]"})"
     }
 
     data class Source(

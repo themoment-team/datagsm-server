@@ -1,0 +1,33 @@
+package team.themoment.datagsm.web.global.data
+
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
+
+class HarnessEnvironmentTest :
+    DescribeSpec({
+
+        describe("HarnessEnvironment 클래스의") {
+            describe("toString 메서드는") {
+                context("private key가 설정되어 있으면") {
+                    it("키 내용을 가리고 App ID만 보여야 한다") {
+                        val environment =
+                            HarnessEnvironment(
+                                githubApp =
+                                    HarnessEnvironment.GithubApp(
+                                        id = "12345",
+                                        privateKey = "-----BEGIN RSA PRIVATE KEY-----\nsecret\n-----END RSA PRIVATE KEY-----",
+                                    ),
+                            )
+
+                        val result = environment.toString()
+
+                        result shouldContain "id=12345"
+                        result shouldContain "[MASKED]"
+                        result shouldNotContain "secret"
+                        result shouldNotContain "BEGIN RSA"
+                    }
+                }
+            }
+        }
+    })
