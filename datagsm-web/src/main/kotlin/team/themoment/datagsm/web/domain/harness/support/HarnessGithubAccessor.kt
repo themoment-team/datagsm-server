@@ -2,15 +2,21 @@ package team.themoment.datagsm.web.domain.harness.support
 
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
+import team.themoment.datagsm.common.domain.harness.constant.HarnessBranchName
 import team.themoment.datagsm.web.domain.harness.dto.internal.GithubRepositoryRef
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessManifest
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessRepositoryContext
+import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessTargetConfig
 import team.themoment.datagsm.web.domain.harness.util.HarnessYamlParser
 import team.themoment.datagsm.web.global.data.HarnessEnvironment
 import team.themoment.datagsm.web.global.thirdparty.github.GithubApiClient
 import team.themoment.datagsm.web.global.thirdparty.github.GithubAppTokenProvider
 import team.themoment.sdk.exception.ExpectedException
 import team.themoment.sdk.logging.logger.logger
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 
 /** GitHub App 설치 확인, 설치 토큰 발급, 하네스 원본(manifest) 읽기를 묶는다 */
 @Component
@@ -19,20 +25,40 @@ class HarnessGithubAccessor(
     private val githubAppTokenProvider: GithubAppTokenProvider,
     private val githubApiClient: GithubApiClient,
     private val harnessRepositoryResolver: HarnessRepositoryResolver,
+    private val clock: Clock = Clock.systemUTC(),
 ) {
     @Volatile
     private var appSlug: String? = null
+
+    @Volatile
+    private var cachedManifest: Cached<HarnessManifest>? = null
+
+    // 설치된 레포만 캐시한다. 설치 직후 재조회에서 바로 반영되도록 미설치 결과는 캐시하지 않는다
+    private val installationIds = ConcurrentHashMap<String, Cached<Long>>()
 
     companion object {
         const val CONFIG_PATH = ".harness/sync.yml"
         const val CONFIG_BRANCH_PREFIX = "harness-config/"
         const val DEFAULT_SYNC_BRANCH_PREFIX = "harness-sync/"
+        private val CACHE_TTL = Duration.ofSeconds(60)
+        private val BRANCH_NAME = Regex(HarnessBranchName.PATTERN)
     }
 
-    fun findInstallationId(repository: GithubRepositoryRef): Long? =
-        githubApiClient
-            .findRepositoryInstallation(githubAppTokenProvider.getAppJwt(), repository.owner, repository.repo)
-            ?.id
+    fun findInstallationId(repository: GithubRepositoryRef): Long? {
+        val key = repository.normalizedFullName
+        installationIds[key]?.takeIf { it.isValidAt(clock.instant()) }?.let { return it.value }
+
+        val installationId =
+            githubApiClient
+                .findRepositoryInstallation(githubAppTokenProvider.getAppJwt(), repository.owner, repository.repo)
+                ?.id
+        if (installationId == null) {
+            installationIds.remove(key)
+        } else {
+            installationIds[key] = Cached(installationId, clock.instant().plus(CACHE_TTL))
+        }
+        return installationId
+    }
 
     fun requireInstallationToken(repository: GithubRepositoryRef): String {
         val installationId =
@@ -52,7 +78,13 @@ class HarnessGithubAccessor(
                 throw ExpectedException("AI 하네스 원본을 읽을 수 없습니다.", HttpStatus.SERVICE_UNAVAILABLE)
             }
 
+    /** 원본 manifest는 master 반영 때만 바뀌므로 짧게 캐시해 요청마다 GitHub을 다시 읽지 않는다 */
     fun loadManifest(): HarnessManifest {
+        cachedManifest?.takeIf { it.isValidAt(clock.instant()) }?.let { return it.value }
+        return fetchManifest().also { cachedManifest = Cached(it, clock.instant().plus(CACHE_TTL)) }
+    }
+
+    private fun fetchManifest(): HarnessManifest {
         val source = harnessEnvironment.source
         val repository = sourceRepository()
         val content =
@@ -93,8 +125,40 @@ class HarnessGithubAccessor(
         )
     }
 
+    /**
+     * 설정 PR을 보낼 브랜치와 그 브랜치의 설정을 읽는다. 요청이 없으면 설정의 base_branch, 그것도 없으면 기본 브랜치다.
+     * 대상 브랜치가 기본 브랜치와 다르면 그 브랜치의 파일을 기준으로 비교해야, 머지했을 때 기본 브랜치의 설정을 되돌리지 않는다.
+     */
+    fun loadTargetConfig(
+        context: HarnessRepositoryContext,
+        requestedBranch: String?,
+    ): HarnessTargetConfig {
+        val branch = requestedBranch ?: context.config.baseBranch ?: context.defaultBranch
+        // base_branch는 레포 파일에서 오므로 요청 값과 같은 규칙으로 검사한 뒤 API 경로에 넣는다
+        if (!BRANCH_NAME.matches(branch)) {
+            throw ExpectedException(HarnessBranchName.INVALID_MESSAGE, HttpStatus.BAD_REQUEST)
+        }
+        val repository = context.repository
+        val headSha =
+            githubApiClient.findBranchHeadSha(context.installationToken, repository.owner, repository.repo, branch)
+                ?: throw ExpectedException("대상 브랜치를 찾을 수 없습니다.", HttpStatus.BAD_REQUEST)
+        if (branch == context.defaultBranch) {
+            return HarnessTargetConfig(branch, headSha, context.configSource, context.config)
+        }
+        val configSource =
+            githubApiClient.findFileContent(context.installationToken, repository.owner, repository.repo, CONFIG_PATH, branch)
+        return HarnessTargetConfig(branch, headSha, configSource, HarnessYamlParser.parseSyncConfig(configSource))
+    }
+
     private fun sourceRepository(): GithubRepositoryRef {
         val (owner, repo) = harnessEnvironment.source.repository.split('/', limit = 2)
         return GithubRepositoryRef(owner, repo)
+    }
+
+    private data class Cached<T>(
+        val value: T,
+        val expiresAt: Instant,
+    ) {
+        fun isValidAt(now: Instant): Boolean = now.isBefore(expiresAt)
     }
 }

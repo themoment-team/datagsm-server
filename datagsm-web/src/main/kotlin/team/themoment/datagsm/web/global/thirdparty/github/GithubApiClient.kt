@@ -302,6 +302,22 @@ class GithubApiClient(
             .toBodilessEntity()
     }
 
+    fun deleteBranch(
+        token: String,
+        owner: String,
+        repo: String,
+        branch: String,
+    ) {
+        restClient
+            .delete()
+            .uri { builder ->
+                builder.pathSegment("repos", owner, repo, "git", "refs", "heads", *branch.split("/").toTypedArray()).build()
+            }.headers { it.setBearerAuth(token) }
+            .retrieve()
+            .onStatus({ it.isError }) { request, response -> throw upstreamFailure(request, response) }
+            .toBodilessEntity()
+    }
+
     fun createPullRequest(
         token: String,
         owner: String,

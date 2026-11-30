@@ -6,6 +6,7 @@ import team.themoment.datagsm.common.domain.harness.dto.request.CreateHarnessCon
 import team.themoment.datagsm.common.domain.harness.dto.response.HarnessPullRequestResDto
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessConfigChange
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessRepositoryContext
+import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessTargetConfig
 import team.themoment.datagsm.web.domain.harness.mapper.HarnessResponseMapper
 import team.themoment.datagsm.web.domain.harness.service.CreateHarnessConfigPullRequestService
 import team.themoment.datagsm.web.domain.harness.support.HarnessGithubAccessor
@@ -42,7 +43,8 @@ class CreateHarnessConfigPullRequestServiceImpl(
         val repository = context.repository
         val token = context.installationToken
 
-        val change = HarnessConfigChangePlanner.plan(context.manifest, context.config, reqDto.selectedItemIds, reqDto.enabled)
+        val target = harnessGithubAccessor.loadTargetConfig(context, reqDto.baseBranch)
+        val change = HarnessConfigChangePlanner.plan(context.manifest, target.config, reqDto.selectedItemIds, reqDto.enabled)
         if (!change.changed) {
             throw ExpectedException("변경된 동기화 설정이 없습니다.", HttpStatus.BAD_REQUEST)
         }
@@ -55,33 +57,34 @@ class CreateHarnessConfigPullRequestServiceImpl(
             throw ExpectedException("이미 열려 있는 AI 하네스 설정 PR이 있습니다.", HttpStatus.CONFLICT)
         }
 
-        val baseBranch = reqDto.baseBranch ?: context.config.baseBranch ?: context.defaultBranch
-        val baseSha =
-            githubApiClient.findBranchHeadSha(token, repository.owner, repository.repo, baseBranch)
-                ?: throw ExpectedException("대상 브랜치를 찾을 수 없습니다.", HttpStatus.BAD_REQUEST)
-
         val branch = newBranchName()
-        githubApiClient.createBranch(token, repository.owner, repository.repo, branch, baseSha)
-        githubApiClient.putFileContent(
-            token = token,
-            owner = repository.owner,
-            repo = repository.repo,
-            path = HarnessGithubAccessor.CONFIG_PATH,
-            branch = branch,
-            message = PULL_REQUEST_TITLE,
-            content = change.content,
-            sha = githubApiClient.findFileSha(token, repository.owner, repository.repo, HarnessGithubAccessor.CONFIG_PATH, branch),
-        )
+        githubApiClient.createBranch(token, repository.owner, repository.repo, branch, target.headSha)
         val pullRequest =
-            githubApiClient.createPullRequest(
-                token = token,
-                owner = repository.owner,
-                repo = repository.repo,
-                head = branch,
-                base = baseBranch,
-                title = PULL_REQUEST_TITLE,
-                body = buildBody(context, change, baseBranch),
-            )
+            try {
+                githubApiClient.putFileContent(
+                    token = token,
+                    owner = repository.owner,
+                    repo = repository.repo,
+                    path = HarnessGithubAccessor.CONFIG_PATH,
+                    branch = branch,
+                    message = PULL_REQUEST_TITLE,
+                    content = change.content,
+                    sha = githubApiClient.findFileSha(token, repository.owner, repository.repo, HarnessGithubAccessor.CONFIG_PATH, branch),
+                )
+                githubApiClient.createPullRequest(
+                    token = token,
+                    owner = repository.owner,
+                    repo = repository.repo,
+                    head = branch,
+                    base = target.branch,
+                    title = PULL_REQUEST_TITLE,
+                    body = buildBody(context, target, change),
+                )
+            } catch (e: Exception) {
+                // 실패할 때마다 대상 레포에 빈 브랜치가 쌓이지 않게 만든 브랜치를 지운다
+                deleteBranchQuietly(token, repository.owner, repository.repo, branch)
+                throw e
+            }
 
         logger().info("Created harness config pull request {} on {}", pullRequest.number, repository.fullName)
         return HarnessResponseMapper.toPullRequest(pullRequest)
@@ -94,14 +97,28 @@ class CreateHarnessConfigPullRequestServiceImpl(
             "-" +
             UUID.randomUUID().toString().take(6)
 
+    private fun deleteBranchQuietly(
+        token: String,
+        owner: String,
+        repo: String,
+        branch: String,
+    ) {
+        try {
+            githubApiClient.deleteBranch(token, owner, repo, branch)
+        } catch (e: Exception) {
+            logger().warn("Failed to delete harness config branch {} on {}/{}", branch, owner, repo, e)
+        }
+    }
+
     private fun buildBody(
         context: HarnessRepositoryContext,
+        target: HarnessTargetConfig,
         change: HarnessConfigChange,
-        baseBranch: String,
     ): String {
+        val baseBranch = target.branch
         val changes =
             buildList {
-                if (change.config.enabled != context.config.enabled) {
+                if (change.config.enabled != target.config.enabled) {
                     add(if (change.config.enabled) "- 동기화 켜기" else "- 동기화 끄기")
                 }
                 change.addedItemIds.forEach { add("- 추가: `$it`") }

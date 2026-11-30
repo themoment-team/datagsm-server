@@ -1,7 +1,9 @@
 package team.themoment.datagsm.common.domain.harness.dto.request
 
 import io.swagger.v3.oas.annotations.media.Schema
+import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
+import team.themoment.datagsm.common.domain.harness.constant.HarnessBranchName
 
 data class CreateHarnessConfigPullRequestReqDto(
     @param:Schema(description = "동기화 활성화 여부", example = "true", requiredMode = Schema.RequiredMode.REQUIRED)
@@ -14,8 +16,11 @@ data class CreateHarnessConfigPullRequestReqDto(
     )
     val selectedItemIds: List<String>,
     @field:Size(min = 1, max = 255)
+    @field:Pattern(regexp = HarnessBranchName.PATTERN, message = HarnessBranchName.INVALID_MESSAGE)
     @param:Schema(
-        description = "PR 대상 브랜치. 생략하면 설정의 base_branch, 그것도 없으면 기본 브랜치. 동기화는 기본 브랜치의 설정을 읽으므로 다른 브랜치로 보내면 기본 브랜치에 반영된 뒤부터 적용된다",
+        description =
+            "PR 대상 브랜치. 생략하면 설정의 base_branch, 그것도 없으면 기본 브랜치. 현재 설정과의 비교도 이 브랜치의 .harness/sync.yml을 기준으로 한다. " +
+                "동기화는 기본 브랜치의 설정을 읽으므로 다른 브랜치로 보내면 기본 브랜치에 반영된 뒤부터 적용된다",
         example = "develop",
         nullable = true,
         requiredMode = Schema.RequiredMode.NOT_REQUIRED,

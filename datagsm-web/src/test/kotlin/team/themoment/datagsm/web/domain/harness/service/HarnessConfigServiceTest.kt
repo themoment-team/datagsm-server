@@ -21,6 +21,7 @@ import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessManifestIte
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessRepositoryContext
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessSyncConfig
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessSyncOverride
+import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessTargetConfig
 import team.themoment.datagsm.web.domain.harness.service.impl.CreateHarnessConfigPullRequestServiceImpl
 import team.themoment.datagsm.web.domain.harness.service.impl.PreviewHarnessConfigServiceImpl
 import team.themoment.datagsm.web.domain.harness.service.impl.QueryHarnessRepositoryDetailServiceImpl
@@ -83,6 +84,11 @@ class HarnessConfigServiceTest :
             mergedAt = mergedAt,
         )
 
+        fun target(
+            branch: String,
+            config: HarnessSyncConfig = HarnessSyncConfig(),
+        ) = HarnessTargetConfig(branch = branch, headSha = "$branch-sha", configSource = null, config = config)
+
         lateinit var mockAccessor: HarnessGithubAccessor
         lateinit var mockGithubApiClient: GithubApiClient
 
@@ -135,6 +141,7 @@ class HarnessConfigServiceTest :
                 context("그룹 항목 하나를 해제하고 그룹 밖 항목을 고르면") {
                     it("새 설정 파일과 추가·제거 항목을 반환해야 한다") {
                         every { mockAccessor.loadContext("acme", "api") } returns context()
+                        every { mockAccessor.loadTargetConfig(any(), null) } returns target("main")
                         val service = PreviewHarnessConfigServiceImpl(mockAccessor)
 
                         val result =
@@ -159,6 +166,7 @@ class HarnessConfigServiceTest :
                 context("현재와 같은 선택이면") {
                     it("바뀌지 않았다고 반환해야 한다") {
                         every { mockAccessor.loadContext("acme", "api") } returns context()
+                        every { mockAccessor.loadTargetConfig(any(), null) } returns target("main")
                         val service = PreviewHarnessConfigServiceImpl(mockAccessor)
 
                         val result =
@@ -189,7 +197,7 @@ class HarnessConfigServiceTest :
                         CreateHarnessConfigPullRequestServiceImpl(mockAccessor, mockGithubApiClient, Clock.fixed(now, ZoneOffset.UTC))
                     every { mockAccessor.loadContext("acme", "api") } returns context(configSource = "groups: [claude]\n")
                     every { mockGithubApiClient.listRecentPullRequests("ghs_token", "acme", "api", "open") } returns emptyList()
-                    every { mockGithubApiClient.findBranchHeadSha("ghs_token", "acme", "api", "develop") } returns "base-sha"
+                    every { mockAccessor.loadTargetConfig(any(), "develop") } returns target("develop")
                     every { mockGithubApiClient.findFileSha("ghs_token", "acme", "api", ".harness/sync.yml", any()) } returns "file-sha"
                     every { mockGithubApiClient.createPullRequest(any(), any(), any(), any(), any(), any(), any()) } answers {
                         pullRequest(11, arg(3), state = "open")
@@ -213,7 +221,7 @@ class HarnessConfigServiceTest :
                         result.number shouldBe 11
                         result.state shouldBe HarnessPullRequestState.OPEN
                         branch.captured shouldStartWith "harness-config/20261130030405-"
-                        verify { mockGithubApiClient.createBranch("ghs_token", "acme", "api", branch.captured, "base-sha") }
+                        verify { mockGithubApiClient.createBranch("ghs_token", "acme", "api", branch.captured, "develop-sha") }
                         content.captured shouldBe "enabled: false\n"
                         body.captured shouldContain "- 동기화 끄기"
                         body.captured shouldContain "기본 브랜치(`main`)"
@@ -223,7 +231,7 @@ class HarnessConfigServiceTest :
                 context("기본 브랜치로 보내는 요청이면") {
                     it("기본 브랜치 반영 안내를 넣지 않아야 한다") {
                         val body = slot<String>()
-                        every { mockGithubApiClient.findBranchHeadSha("ghs_token", "acme", "api", "main") } returns "main-sha"
+                        every { mockAccessor.loadTargetConfig(any(), null) } returns target("main")
                         every {
                             mockGithubApiClient.createPullRequest(any(), any(), any(), any(), "main", any(), capture(body))
                         } answers { pullRequest(12, arg(3), state = "open") }
@@ -256,14 +264,30 @@ class HarnessConfigServiceTest :
                     }
                 }
 
-                context("대상 브랜치가 없으면") {
-                    it("잘못된 요청 오류를 던져야 한다") {
-                        every { mockGithubApiClient.findBranchHeadSha("ghs_token", "acme", "api", "develop") } returns null
+                context("대상 브랜치의 설정이 이미 요청과 같으면") {
+                    it("기본 브랜치가 아니라 대상 브랜치를 기준으로 변경 없음을 판정해야 한다") {
+                        every { mockAccessor.loadTargetConfig(any(), "develop") } returns
+                            target("develop", HarnessSyncConfig(enabled = false))
 
                         val exception = shouldThrow<ExpectedException> { service.execute("acme", "api", disableRequest) }
 
                         exception.statusCode shouldBe HttpStatus.BAD_REQUEST
                         verify(exactly = 0) { mockGithubApiClient.createBranch(any(), any(), any(), any(), any()) }
+                    }
+                }
+
+                context("브랜치를 만든 뒤 파일 커밋이 실패하면") {
+                    it("만든 브랜치를 지우고 오류를 그대로 던져야 한다") {
+                        val branch = slot<String>()
+                        every { mockGithubApiClient.createBranch(any(), any(), any(), capture(branch), any()) } returns Unit
+                        every { mockGithubApiClient.putFileContent(any(), any(), any(), any(), any(), any(), any(), any()) } throws
+                            ExpectedException("GitHub 요청을 처리하지 못했습니다.", HttpStatus.BAD_GATEWAY)
+
+                        val exception = shouldThrow<ExpectedException> { service.execute("acme", "api", disableRequest) }
+
+                        exception.statusCode shouldBe HttpStatus.BAD_GATEWAY
+                        verify { mockGithubApiClient.deleteBranch("ghs_token", "acme", "api", branch.captured) }
+                        verify(exactly = 0) { mockGithubApiClient.createPullRequest(any(), any(), any(), any(), any(), any(), any()) }
                     }
                 }
             }

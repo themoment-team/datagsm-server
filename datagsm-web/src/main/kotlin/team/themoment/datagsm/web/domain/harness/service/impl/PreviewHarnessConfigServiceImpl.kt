@@ -17,10 +17,11 @@ class PreviewHarnessConfigServiceImpl(
         reqDto: PreviewHarnessConfigReqDto,
     ): HarnessConfigPreviewResDto {
         val context = harnessGithubAccessor.loadContext(owner, repo)
-        val change = HarnessConfigChangePlanner.plan(context.manifest, context.config, reqDto.selectedItemIds, reqDto.enabled)
+        val target = harnessGithubAccessor.loadTargetConfig(context, reqDto.baseBranch)
+        val change = HarnessConfigChangePlanner.plan(context.manifest, target.config, reqDto.selectedItemIds, reqDto.enabled)
         return HarnessConfigPreviewResDto(
             content = change.content,
-            currentContent = context.configSource,
+            currentContent = target.configSource,
             changed = change.changed,
             addedItemIds = change.addedItemIds,
             removedItemIds = change.removedItemIds,
