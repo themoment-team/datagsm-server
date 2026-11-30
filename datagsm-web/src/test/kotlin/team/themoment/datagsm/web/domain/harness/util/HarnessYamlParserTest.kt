@@ -6,7 +6,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.maps.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import org.springframework.http.HttpStatus
-import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessDomain
+import team.themoment.datagsm.common.domain.harness.constant.HarnessDomain
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessSyncConfig
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessSyncOverride
 import team.themoment.sdk.exception.ExpectedException
