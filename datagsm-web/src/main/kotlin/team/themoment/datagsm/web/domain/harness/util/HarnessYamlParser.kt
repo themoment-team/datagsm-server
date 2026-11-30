@@ -61,7 +61,8 @@ object HarnessYamlParser {
         try {
             Yaml(SafeConstructor(LoaderOptions())).load<Any?>(source)
         } catch (e: YAMLException) {
-            throw IllegalArgumentException("YAML syntax error", e)
+            // SnakeYAML 메시지에 문제가 된 줄과 칸이 들어 있어 원인 메시지를 그대로 이어 붙인다
+            throw IllegalArgumentException("YAML syntax error ${e.message}", e)
         }
 
     private fun toManifestItem(raw: Map<*, *>): HarnessManifestItem =
@@ -70,6 +71,7 @@ object HarnessYamlParser {
             src = required(raw, "src"),
             dest = required(raw, "dest"),
             groups = stringList(raw["groups"], "groups") ?: invalid("manifest item groups are required"),
+            // 누락과 오타는 CI의 validate-manifest.py가 막는다. 서버에서 실패시키면 manifest 실수 하나로 하네스 API 전체가 멈추므로 분류 없음으로 둔다
             domain = optional<String>(raw, "domain")?.let { HarnessDomain.from(it) },
         )
 

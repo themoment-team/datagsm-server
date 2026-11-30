@@ -172,6 +172,17 @@ class HarnessSelectionResolverTest :
                     }
                 }
 
+                context("그룹 키가 없던 레포에서 모든 항목을 해제하면") {
+                    it("기본 그룹에 기대지 않도록 그룹을 빈 목록으로 명시해야 한다") {
+                        val result =
+                            HarnessSelectionResolver.applySelection(manifest, HarnessSyncConfig(), emptyList(), enabled = true)
+
+                        result.groups shouldBe emptyList()
+                        result.overrides shouldBe emptyMap()
+                        HarnessSelectionResolver.resolveSelectedItemIds(manifest, result) shouldBe emptyList()
+                    }
+                }
+
                 context("선택할 수 없는 항목이 포함되어 있으면") {
                     it("잘못된 요청 오류를 던져야 한다") {
                         listOf("unknown/item", "claude/skills/git-commit@v1").forEach { itemId ->

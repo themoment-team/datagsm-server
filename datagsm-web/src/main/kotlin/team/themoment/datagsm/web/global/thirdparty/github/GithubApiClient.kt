@@ -43,6 +43,7 @@ class GithubApiClient(
         private const val API_VERSION = "2022-11-28"
         private const val PAGE_SIZE = 100
         private const val MAX_BRANCH_PAGES = 10
+        private const val ERROR_BODY_LOG_LIMIT = 300
     }
 
     /** App이 레포에 설치되어 있지 않으면 null을 돌려준다. App JWT로 호출한다. */
@@ -324,11 +325,16 @@ class GithubApiClient(
         request: HttpRequest,
         response: ClientHttpResponse,
     ): ExpectedException {
+        // GitHub은 권한 부족, 호출 제한 등 원인을 본문의 message로 알려주므로 앞부분을 함께 남긴다
+        val body =
+            runCatching { response.body.readNBytes(ERROR_BODY_LOG_LIMIT).toString(Charsets.UTF_8) }
+                .getOrDefault("")
         logger().error(
-            "Failed to call GitHub API {} {} with status {}",
+            "Failed to call GitHub API {} {} with status {} and body {}",
             request.method,
             request.uri.path,
             response.statusCode.value(),
+            body,
         )
         return ExpectedException("GitHub 요청을 처리하지 못했습니다.", HttpStatus.BAD_GATEWAY)
     }

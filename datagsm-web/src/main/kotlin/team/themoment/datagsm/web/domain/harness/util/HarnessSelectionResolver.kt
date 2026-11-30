@@ -46,6 +46,7 @@ object HarnessSelectionResolver {
     /**
      * 화면에서 고른 항목만 받도록 설정을 바꾼다. 그룹으로 받는 항목은 override를 남기지 않고,
      * 기존 버전 고정은 항목이 계속 선택되어 있으면 유지한다. 반영되지 않는 override는 정리한다.
+     * 일부만 해제한 경우 받는 그룹은 그대로 두므로, 그 그룹에 새로 추가되는 항목은 자동으로 받는다.
      */
     fun applySelection(
         manifest: HarnessManifest,
@@ -58,7 +59,9 @@ object HarnessSelectionResolver {
             throw ExpectedException("선택할 수 없는 동기화 항목이 포함되어 있습니다.", HttpStatus.BAD_REQUEST)
         }
 
-        val groups = effectiveGroups(manifest, config)
+        // 아무것도 고르지 않았다면 그룹을 명시적으로 비운다. 그러지 않으면 기본 그룹에 새 항목이 추가될 때 다시 받게 된다
+        val nextGroups = if (selectedItemIds.isEmpty()) emptyList() else config.groups
+        val groups = nextGroups ?: manifest.defaults
         val overrides =
             manifest.selectableItems
                 .mapNotNull { item ->
@@ -75,7 +78,7 @@ object HarnessSelectionResolver {
                     override?.let { item.id to it }
                 }.toMap()
 
-        return config.copy(enabled = enabled, overrides = overrides)
+        return config.copy(enabled = enabled, groups = nextGroups, overrides = overrides)
     }
 
     private fun effectiveGroups(
