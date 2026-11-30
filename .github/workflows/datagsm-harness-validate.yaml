@@ -23,7 +23,7 @@ jobs:
       run:
         working-directory: harness
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # Claude/Codex 한쪽만 수정된 항목을 찾으려면 base 커밋까지 history가 필요하다
           fetch-depth: 0
