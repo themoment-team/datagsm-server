@@ -39,6 +39,7 @@ import base64
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -159,6 +160,24 @@ def get_repo_harness_config(full_name: str, token: str) -> dict | None:
     if not isinstance(config, dict):
         raise ConfigFetchError(f"{full_name}: sync.yml 루트는 mapping이어야 합니다")
     return config
+
+
+# 이 값들은 워크플로 셸 명령, 액션 설정 YAML, GitHub API 경로에 들어간다.
+# 설치 레포의 쓰기 권한만으로 바꿀 수 있는 값이므로 git 브랜치 규칙의 안전한 부분집합만 받는다
+SAFE_BRANCH_PATTERN = re.compile(r"^(?![-./])(?!.*//)(?!.*\.\.)(?!.*/\.)(?!.*[/.]$)(?!.*\.lock$)[A-Za-z0-9._/-]+$")
+SAFE_BRANCH_PREFIX_PATTERN = re.compile(r"^(?![-./])(?!.*//)(?!.*\.\.)(?!.*/\.)[A-Za-z0-9._/-]+$")
+
+
+def resolve_branch_settings(full_name: str, config: dict | None, default_branch: str) -> tuple[str, str]:
+    """sync.yml의 branch_prefix·base_branch를 기본값과 합쳐 검증한 뒤 돌려준다."""
+    config = config or {}
+    branch_prefix = config.get("branch_prefix", "harness-sync/")
+    base_branch = config.get("base_branch", default_branch)
+    if not isinstance(branch_prefix, str) or not SAFE_BRANCH_PREFIX_PATTERN.fullmatch(branch_prefix):
+        raise ConfigFetchError(f"{full_name}: sync.yml branch_prefix 값이 올바르지 않습니다")
+    if not isinstance(base_branch, str) or not SAFE_BRANCH_PATTERN.fullmatch(base_branch):
+        raise ConfigFetchError(f"{full_name}: sync.yml base_branch 값이 올바르지 않습니다")
+    return branch_prefix, base_branch
 
 
 def select_target_repositories(repositories: list[dict], target_repo: str | None) -> list[dict]:
@@ -360,6 +379,9 @@ def main():
             default_branch = repo.get("default_branch", "main")
             try:
                 config = get_repo_harness_config(full_name, inst_token)
+                # 동기화를 끈 레포는 브랜치 값이 잘못되어도 오류로 세지 않는다
+                if config is None or config.get("enabled", True):
+                    branch_prefix, base_branch = resolve_branch_settings(full_name, config, default_branch)
             except ConfigFetchError as e:
                 skipped_config_error += 1
                 target_config_error = target_config_error or full_name == target_repo
@@ -381,11 +403,7 @@ def main():
                 )
                 continue
 
-            branch_prefix = "harness-sync/"
-            base_branch = default_branch
             if config:
-                branch_prefix = config.get("branch_prefix", "harness-sync/")
-                base_branch = config.get("base_branch", default_branch)
                 overrides_log = config.get("overrides") or {
                     k: False for k in config.get("exclude", [])
                 } | {k: True for k in config.get("include", [])}

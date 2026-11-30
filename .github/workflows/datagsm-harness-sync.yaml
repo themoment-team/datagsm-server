@@ -73,15 +73,19 @@ jobs:
           installation_retrieval_mode: id
           installation_retrieval_payload: ${{ matrix.installation.inst_id }}
 
+      # 설치 레포의 sync.yml에서 온 값은 run 스크립트에 ${{ }}로 넣지 않고 env로만 넘긴다.
+      # 직접 치환하면 값이 셸 코드로 실행된다
       - name: Verify base branch exists
         id: basecheck
         if: steps.app-token.outcome == 'success'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ matrix.installation.repo }}
+          BASE_BRANCH: ${{ matrix.installation.base_branch }}
         run: |
-          repo="${{ matrix.installation.repo }}"
-          base="${{ matrix.installation.base_branch }}"
+          repo="$REPO"
+          base="$BASE_BRANCH"
           # /branches/{name} 은 정확 매칭이 아니라 없는 브랜치에도 기본 브랜치를
           # 돌려주므로 못 쓴다. git/ref/heads 는 정확 매칭이라 없으면 404,
           # 커밋이 하나도 없는 빈 저장소는 409(empty)를 준다.
@@ -98,7 +102,9 @@ jobs:
 
       - name: Write sync config
         if: steps.basecheck.outcome == 'success'
-        run: echo '${{ matrix.installation.config }}' > /tmp/sync.yml
+        env:
+          SYNC_CONFIG: ${{ matrix.installation.config }}
+        run: printf '%s\n' "$SYNC_CONFIG" > /tmp/sync.yml
       - name: Show sync config
         if: steps.basecheck.outcome == 'success'
         run: cat /tmp/sync.yml
@@ -160,9 +166,12 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PR_TITLE: ${{ steps.pr-meta.outputs.title }}
+          REPO: ${{ matrix.installation.repo }}
+          BRANCH_PREFIX: ${{ matrix.installation.branch_prefix }}
+          BASE_BRANCH: ${{ matrix.installation.base_branch }}
         run: |
-          repo="${{ matrix.installation.repo }}"
-          branch="${{ matrix.installation.branch_prefix }}${{ matrix.installation.base_branch }}"
+          repo="$REPO"
+          branch="$BRANCH_PREFIX$BASE_BRANCH"
           num=$(gh pr list --repo "$repo" --state open --head "$branch" \
                   --json number --jq '.[0].number // empty')
           if [ -n "$num" ] && [ -n "$PR_TITLE" ]; then
@@ -176,27 +185,34 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ matrix.installation.repo }}
+          BRANCH_PREFIX: ${{ matrix.installation.branch_prefix }}
+          BASE_BRANCH: ${{ matrix.installation.base_branch }}
+          PR_LABELS: ${{ matrix.installation.pr_labels }}
         run: |
           pip install pyyaml -q
           python3 harness/scripts/apply-deletions.py \
-            --repo "${{ matrix.installation.repo }}" \
-            --branch-prefix "${{ matrix.installation.branch_prefix }}" \
-            --base-branch "${{ matrix.installation.base_branch }}" \
-            --pr-label "${{ matrix.installation.pr_labels }}"
+            --repo "$REPO" \
+            --branch-prefix "$BRANCH_PREFIX" \
+            --base-branch "$BASE_BRANCH" \
+            --pr-label "$PR_LABELS"
       - name: Retarget open sync PRs to base branch
         if: steps.sync.outcome == 'success'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ matrix.installation.repo }}
+          BRANCH_PREFIX: ${{ matrix.installation.branch_prefix }}
+          BASE_BRANCH: ${{ matrix.installation.base_branch }}
         run: |
           gh pr list \
-            --repo "${{ matrix.installation.repo }}" \
+            --repo "$REPO" \
             --state open \
             --json number,headRefName \
-            --jq '.[] | select(.headRefName | startswith("${{ matrix.installation.branch_prefix }}")) | .number' \
+            --jq '.[] | select(.headRefName | startswith(env.BRANCH_PREFIX)) | .number' \
           | xargs -r -I{} gh pr edit {} \
-              --repo "${{ matrix.installation.repo }}" \
-              --base "${{ matrix.installation.base_branch }}"
+              --repo "$REPO" \
+              --base "$BASE_BRANCH"
 
       - name: Record result
         if: always()
