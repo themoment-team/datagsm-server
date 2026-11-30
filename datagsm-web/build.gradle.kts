@@ -5,6 +5,8 @@ dependencies {
     "runtimeOnly"(dependency.Dependencies.JJWT_IMPL)
     "runtimeOnly"(dependency.Dependencies.JJWT_JACKSON)
 
+    "implementation"(dependency.Dependencies.SNAKEYAML)
+
     "implementation"(dependency.Dependencies.POI)
     "implementation"(dependency.Dependencies.POI_OOXML)
 

@@ -1,0 +1,93 @@
+package team.themoment.datagsm.web.domain.harness.util
+
+import org.springframework.http.HttpStatus
+import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessManifest
+import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessSyncConfig
+import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessSyncOverride
+import team.themoment.sdk.exception.ExpectedException
+
+/**
+ * 어떤 항목이 동기화되는지 계산하고, 선택 결과를 sync.yml 설정으로 되돌린다.
+ * 선택 규칙은 동기화 엔진(`harness/scripts/list-installed-repos.py`의 `resolve_files`)과 같아야 한다.
+ */
+object HarnessSelectionResolver {
+    /** 동기화될 기준 항목 id를 manifest 순서대로 돌려준다. `enabled`는 보지 않는다 */
+    fun resolveSelectedItemIds(
+        manifest: HarnessManifest,
+        config: HarnessSyncConfig,
+    ): List<String> {
+        val groups = effectiveGroups(manifest, config)
+        val selected = manifest.items.filter { item -> item.groups.any { it in groups } }.mapTo(mutableSetOf()) { it.id }
+
+        config.overrides.forEach { (id, override) ->
+            when (override) {
+                // 없는 버전을 고정하면 엔진은 경고만 남기고 고정을 무시한다. 그룹으로 받던 항목은 그대로 받는다
+                is HarnessSyncOverride.Pin -> if (manifest.hasVersion(id, override.version)) selected += id
+                is HarnessSyncOverride.Toggle ->
+                    when {
+                        !override.selected -> selected -= id
+                        manifest.findItem(id) != null -> selected += id
+                    }
+            }
+        }
+        return manifest.selectableItems.map { it.id }.filter { it in selected }
+    }
+
+    /** manifest에 없는 항목이나 없는 버전을 가리켜 동기화에 반영되지 않는 override id */
+    fun findStaleOverrideIds(
+        manifest: HarnessManifest,
+        config: HarnessSyncConfig,
+    ): List<String> =
+        config.overrides
+            .filterNot { (id, override) -> isKnown(manifest, id, override) }
+            .keys
+            .sorted()
+
+    /**
+     * 화면에서 고른 항목만 받도록 설정을 바꾼다. 그룹으로 받는 항목은 override를 남기지 않고,
+     * 기존 버전 고정은 항목이 계속 선택되어 있으면 유지한다. 반영되지 않는 override는 정리한다.
+     */
+    fun applySelection(
+        manifest: HarnessManifest,
+        config: HarnessSyncConfig,
+        selectedItemIds: Collection<String>,
+        enabled: Boolean,
+    ): HarnessSyncConfig {
+        val selectableIds = manifest.selectableItems.map { it.id }.toSet()
+        if (!selectableIds.containsAll(selectedItemIds)) {
+            throw ExpectedException("선택할 수 없는 동기화 항목이 포함되어 있습니다.", HttpStatus.BAD_REQUEST)
+        }
+
+        val groups = effectiveGroups(manifest, config)
+        val overrides =
+            manifest.selectableItems
+                .mapNotNull { item ->
+                    val coveredByGroup = item.groups.any { it in groups }
+                    val pinned =
+                        (config.overrides[item.id] as? HarnessSyncOverride.Pin)
+                            ?.takeIf { manifest.hasVersion(item.id, it.version) }
+                    val override =
+                        when {
+                            item.id in selectedItemIds -> pinned ?: HarnessSyncOverride.Toggle(true).takeUnless { coveredByGroup }
+                            coveredByGroup -> HarnessSyncOverride.Toggle(false)
+                            else -> null
+                        }
+                    override?.let { item.id to it }
+                }.toMap()
+
+        return config.copy(enabled = enabled, overrides = overrides)
+    }
+
+    private fun effectiveGroups(
+        manifest: HarnessManifest,
+        config: HarnessSyncConfig,
+    ): List<String> = config.groups ?: manifest.defaults
+
+    private fun isKnown(
+        manifest: HarnessManifest,
+        id: String,
+        override: HarnessSyncOverride,
+    ): Boolean =
+        manifest.findItem(id) != null &&
+            (override !is HarnessSyncOverride.Pin || manifest.hasVersion(id, override.version))
+}
