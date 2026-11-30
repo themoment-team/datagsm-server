@@ -243,6 +243,7 @@ class Oauth2TokenServiceImpl(
 
         // 사용자가 동의한 scope(저장된 scope) 중 client에 아직 남아 있는 것만 부여한다.
         // client에 새로 추가된 scope는 동의를 받지 않았으므로 넓히지 않고, 제거된 scope는 더 이상 이어지지 않게 한다.
+        // scope 파라미터로 줄인 범위는 이번 access token에만 적용하고, refresh token에는 원래 동의 범위를 유지한다(RFC 6749 6절).
         val allowedScopes = client.retainCurrentScopes(storedToken.scopes)
         if (lostAllPermissionScopes(storedToken.scopes, allowedScopes)) {
             revokeRefreshToken(email, clientIdFromToken)

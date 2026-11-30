@@ -178,6 +178,25 @@ class ModifyClientServiceTest :
                     }
                 }
 
+                context("빈 scope 목록으로 수정할 때") {
+                    val updateRequest = ModifyClientReqDto(scopes = emptySet())
+
+                    beforeEach {
+                        every { mockClientRepository.findByIdForUpdate(clientId) } returns existingClient
+                        every { mockCurrentUserProvider.getCurrentAccount() } returns ownerAccount
+                    }
+
+                    it("ExpectedException이 발생하고 기존 scope는 지워지지 않아야 한다") {
+                        val exception =
+                            shouldThrow<ExpectedException> {
+                                modifyClientService.execute(clientId, updateRequest)
+                            }
+
+                        exception.message shouldBe "OAuth 권한은 최소 1개 이상이어야 합니다."
+                        existingClient.scopes shouldBe setOf("self:read")
+                    }
+                }
+
                 context("소유자가 아닌 ADMIN 사용자가 scope 수정을 시도할 때") {
                     val adminAccount =
                         AccountJpaEntity().apply {

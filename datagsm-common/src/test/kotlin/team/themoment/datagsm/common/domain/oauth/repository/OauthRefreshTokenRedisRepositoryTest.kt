@@ -19,8 +19,10 @@ import org.testcontainers.utility.DockerImageName
 import team.themoment.datagsm.common.domain.oauth.entity.OauthRefreshTokenRedisEntity
 import kotlin.reflect.KClass
 
+// 로컬에서는 Docker가 없으면 건너뛰지만, CI에서는 건너뛰지 않고 실행해 Docker가 없으면 실패로 드러나게 한다.
 class DockerAvailableCondition : Condition {
-    override fun evaluate(kclass: KClass<out Spec>): Boolean = DockerClientFactory.instance().isDockerAvailable
+    override fun evaluate(kclass: KClass<out Spec>): Boolean =
+        System.getenv("CI") == "true" || DockerClientFactory.instance().isDockerAvailable
 }
 
 @EnabledIf(DockerAvailableCondition::class)
