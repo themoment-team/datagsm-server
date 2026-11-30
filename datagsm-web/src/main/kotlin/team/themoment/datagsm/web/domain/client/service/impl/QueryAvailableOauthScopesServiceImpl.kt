@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service
 import team.themoment.datagsm.common.domain.application.repository.ApplicationJpaRepository
 import team.themoment.datagsm.common.domain.client.dto.response.OAuthScopeListResDto
 import team.themoment.datagsm.common.domain.client.dto.response.OAuthScopeResDto
+import team.themoment.datagsm.common.domain.client.entity.constant.OAuthScope
 import team.themoment.datagsm.web.domain.client.service.QueryAvailableOauthScopesService
 
 @Service
@@ -17,7 +18,7 @@ class QueryAvailableOauthScopesServiceImpl(
                 .flatMap { application ->
                     application.oauthScopes.map { scope ->
                         OAuthScopeResDto(
-                            scope = "${application.id}:${scope.scopeName}",
+                            scope = OAuthScope.scopeOf(application.id, scope.scopeName),
                             description = scope.description,
                             applicationName = application.name,
                         )

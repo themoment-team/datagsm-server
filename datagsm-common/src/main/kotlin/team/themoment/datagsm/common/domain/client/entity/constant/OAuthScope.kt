@@ -7,7 +7,7 @@ class OAuthScope(
     val scopeName: String,
     val description: String,
 ) : GrantedAuthority {
-    val scope: String get() = "$applicationId:$scopeName"
+    val scope: String get() = scopeOf(applicationId, scopeName)
 
     override fun getAuthority(): String = "SCOPE_$scope"
 
@@ -33,10 +33,15 @@ class OAuthScope(
         const val CLUB_READ = "club_read"
         const val PROJECT_READ = "project_read"
 
+        fun scopeOf(
+            applicationId: String,
+            scopeName: String,
+        ): String = "$applicationId:$scopeName"
+
         fun authorityOf(
             applicationId: String,
             scopeName: String,
-        ): String = "SCOPE_$applicationId:$scopeName"
+        ): String = "SCOPE_${scopeOf(applicationId, scopeName)}"
 
         fun fromScopeString(scopeStr: String): OAuthScope? {
             val colonIdx = scopeStr.indexOf(':')
