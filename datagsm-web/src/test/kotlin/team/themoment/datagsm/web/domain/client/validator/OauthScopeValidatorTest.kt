@@ -70,18 +70,17 @@ class OauthScopeValidatorTest :
                 }
 
                 context("형식이 잘못된 scope가 포함되어 있을 때") {
-                    beforeEach {
-                        every { mockOAuthScopeJpaRepository.findAllByApplicationIdIn(setOf("app1", "invalid")) } returns
-                            listOf(buildScope("app1", "read"))
-                    }
+                    listOf("invalid", ":read", "app1:").forEach { malformed ->
+                        it("'$malformed'이면 DB를 조회하지 않고 400 ExpectedException이 발생해야 한다") {
+                            val exception =
+                                shouldThrow<ExpectedException> {
+                                    oauthScopeValidator.validate(setOf("app1:read", malformed))
+                                }
 
-                    it("400 ExpectedException이 발생해야 한다") {
-                        val exception =
-                            shouldThrow<ExpectedException> {
-                                oauthScopeValidator.validate(setOf("app1:read", "invalid"))
-                            }
-
-                        exception.statusCode shouldBe HttpStatus.BAD_REQUEST
+                            exception.message shouldBe "허용되지 않는 OAuth 권한이 포함되어 있습니다."
+                            exception.statusCode shouldBe HttpStatus.BAD_REQUEST
+                            verify(exactly = 0) { mockOAuthScopeJpaRepository.findAllByApplicationIdIn(any()) }
+                        }
                     }
                 }
 

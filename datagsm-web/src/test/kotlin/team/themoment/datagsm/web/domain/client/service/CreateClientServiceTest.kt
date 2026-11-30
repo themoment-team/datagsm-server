@@ -95,7 +95,7 @@ class CreateClientServiceTest :
                     }
                 }
 
-                context("허용되지 않는 scope를 포함하여 클라이언트 생성 요청할 때") {
+                context("형식이 잘못된 scope를 포함하여 클라이언트 생성 요청할 때") {
                     val reqDto =
                         CreateClientReqDto(
                             clientName = "Invalid Client",
@@ -104,11 +104,7 @@ class CreateClientServiceTest :
                             redirectUrls = emptySet(),
                         )
 
-                    beforeEach {
-                        every { mockOAuthScopeJpaRepository.findAllByApplicationIdIn(any()) } returns buildScopeList("self:read")
-                    }
-
-                    it("400 BAD_REQUEST 예외가 발생해야 한다") {
+                    it("DB를 조회하지 않고 400 BAD_REQUEST 예외가 발생해야 한다") {
                         val exception =
                             shouldThrow<ExpectedException> {
                                 createClientService.execute(reqDto)
@@ -116,7 +112,7 @@ class CreateClientServiceTest :
 
                         exception.statusCode shouldBe HttpStatus.BAD_REQUEST
 
-                        verify(exactly = 1) { mockOAuthScopeJpaRepository.findAllByApplicationIdIn(any()) }
+                        verify(exactly = 0) { mockOAuthScopeJpaRepository.findAllByApplicationIdIn(any()) }
                         verify(exactly = 0) { mockCurrentUserProvider.getCurrentAccount() }
                         verify(exactly = 0) { mockPasswordEncoder.encode(any()) }
                         verify(exactly = 0) { mockClientJpaRepository.save(any()) }
