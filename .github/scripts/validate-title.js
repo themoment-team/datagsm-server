@@ -1,6 +1,6 @@
 // Shared by the CI (PR title) and issue validation workflows via actions/github-script.
 const ALLOWED_SCOPES = [
-  'global', 'account', 'auth', 'client', 'club', 'neis', 'oauth', 'project',
+  'global', 'account', 'auth', 'client', 'club', 'harness', 'neis', 'oauth', 'project',
   'student', 'utility', 'teacher', 'userinfo', 'shared', 'ksp',
   'web', 'openapi', 'ci/cd', 'application', 'event',
 ];
