@@ -2,7 +2,7 @@
 
 Claude에서 `/skill-name` 으로 호출하는 재사용 가능한 작업 단위입니다.
 
-스킬은 `sync-manifest.yml`의 `domain` 값(`frontend` / `backend` / `common`)을 기준으로 나눕니다. 대시보드의 동기화 항목 선택 화면도 같은 기준으로 묶어서 보여줍니다.
+스킬은 `sync-manifest.yml`의 `domain` 값(`frontend` / `backend` / `common`)을 기준으로 나눕니다. 동기화 항목 화면도 같은 기준으로 묶어서 보여줍니다.
 
 ## Frontend
 
