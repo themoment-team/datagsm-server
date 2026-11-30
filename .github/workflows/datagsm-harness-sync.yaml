@@ -39,7 +39,7 @@ jobs:
           TARGET_REPO: ${{ inputs.target_repo }}
         run: |
           matrix=$(python3 harness/scripts/list-installed-repos.py)
-          echo "matrix=$matrix" >> $GITHUB_OUTPUT
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   sync:
     needs: prepare
@@ -117,7 +117,7 @@ jobs:
               RANGE="$BEFORE_SHA..HEAD"
             fi
             # 이 레포에는 서버 코드 커밋과 릴리즈 머지 커밋이 섞여 있으므로 harness/를 바꾼 일반 커밋만 본다
-            COMMIT_MSG=$(git log --no-merges --format="%H %s" "$RANGE" -- harness/ 2>/dev/null | while read hash subject; do
+            COMMIT_MSG=$(git log --no-merges --format="%H %s" "$RANGE" -- harness/ 2>/dev/null | while read -r hash subject; do
               count=$(git diff-tree --no-commit-id -r "$hash" --name-only -- harness/ 2>/dev/null | wc -l)
               printf '%d\t%s\n' "$count" "$subject"
             done | sort -rn | head -1 | cut -f2-)
@@ -257,15 +257,15 @@ jobs:
         run: |
           if [[ "${{ needs.prepare.result }}" == "failure" ]] || \
              [[ "${{ needs.sync.result }}" == "failure" ]]; then
-            echo "status=failure" >> $GITHUB_OUTPUT
-            echo "color=0xFF4C4C" >> $GITHUB_OUTPUT
+            echo "status=failure" >> "$GITHUB_OUTPUT"
+            echo "color=0xFF4C4C" >> "$GITHUB_OUTPUT"
           elif [[ "${{ needs.sync.result }}" == "success" ]] || \
                [[ "${{ needs.sync.result }}" == "skipped" ]]; then
-            echo "status=success" >> $GITHUB_OUTPUT
-            echo "color=0x4CAF50" >> $GITHUB_OUTPUT
+            echo "status=success" >> "$GITHUB_OUTPUT"
+            echo "color=0x4CAF50" >> "$GITHUB_OUTPUT"
           else
-            echo "status=cancelled" >> $GITHUB_OUTPUT
-            echo "color=0xFFA500" >> $GITHUB_OUTPUT
+            echo "status=cancelled" >> "$GITHUB_OUTPUT"
+            echo "color=0xFFA500" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Send Discord Notification
