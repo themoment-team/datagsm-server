@@ -17,7 +17,7 @@ New projects are auto-detected the moment the App is installed — no `sync.yml`
 The guide is kept as Markdown in `docs/guide/`:
 
 - [Getting Started](docs/guide/getting-started.md) — end-to-end setup for harness operators
-- [GitHub App Setup](docs/guide/github-app-setup.md) — App installation, permissions, and secrets
+- [GitHub App Setup](docs/guide/github-app-setup.md) — App installation, permissions, secrets, and server configuration
 - [Sync Configuration](docs/guide/sync-configuration.md) — control what each repo receives via `.harness/sync.yml`
 - [Conventions](docs/guide/conventions/global.md) — commit, PR, and skill authoring conventions
 

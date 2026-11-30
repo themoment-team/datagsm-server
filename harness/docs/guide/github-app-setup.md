@@ -1,6 +1,6 @@
 ---
 title: GitHub App 설정
-description: AI Harness GitHub App 설치, 권한과 secret
+description: AI Harness GitHub App 설치, 권한, secret과 서버 설정
 order: 20
 ---
 
@@ -8,19 +8,58 @@ order: 20
 
 GitHub App을 대상 레포에 설치하면 하네스가 설치 범위 안의 `.harness/sync.yml`을 읽고 동기화 PR을 만들 수 있습니다. App을 새로 설치한 레포는 다음 동기화 실행부터 자동으로 대상에 포함됩니다.
 
+같은 App을 두 곳에서 씁니다.
+
+- **동기화 워크플로**(`.github/workflows/datagsm-harness-sync.yaml`): 설치된 레포마다 sync PR을 만듭니다.
+- **DataGSM AI 하네스 API**(`datagsm-web`의 `/v1/harness/repositories`): 내 프로젝트 레포의 설정을 보여 주고, 설정 PR을 만듭니다.
+
 ## 권한
 
 | 권한 | 용도 |
 |------|------|
-| Contents (Read & Write) | `.harness/sync.yml` 읽기, 동기화 브랜치에 파일 커밋 |
-| Pull requests (Read & Write) | 동기화 PR 생성과 제목·대상 브랜치 수정 |
-| Metadata (Read) | 설치된 레포 이름과 기본 브랜치 확인 |
+| Contents (Read & Write) | `.harness/sync.yml`과 manifest 읽기, 동기화 브랜치에 파일 커밋, 설정 PR용 `harness-config/*` 브랜치와 커밋 생성 |
+| Pull requests (Read & Write) | 동기화·설정 PR 생성, 제목·대상 브랜치 수정, 최근 PR 조회 |
+| Metadata (Read) | 레포 이름, 기본 브랜치, 브랜치 목록, 설치 주소에 쓸 소유자 계정 ID 확인 |
 
-## Secret
+하네스 원본(`harness/sync-manifest.yml`)은 datagsm-server의 `master`에서 읽습니다. 따라서 **datagsm-server에도 App이 설치되어 있어야** API가 동작합니다.
 
-동기화 워크플로(`.github/workflows/datagsm-harness-sync.yaml`)는 datagsm-server 저장소의 Actions secret으로 App에 인증합니다.
+## 동기화 워크플로 secret
+
+동기화 워크플로는 datagsm-server 저장소의 Actions secret으로 App에 인증합니다.
 
 | Secret | 값 |
 |--------|----|
 | `HARNESS_APP_ID` | GitHub App ID |
 | `HARNESS_APP_PRIVATE_KEY` | App private key(`.pem`) 전체 내용 |
+
+```bash
+gh secret set HARNESS_APP_ID --repo themoment-team/datagsm-server --body "<App ID>"
+gh secret set HARNESS_APP_PRIVATE_KEY --repo themoment-team/datagsm-server < <private-key>.pem
+```
+
+## 서버 설정
+
+`datagsm-web`은 환경별 설정 파일로 App에 인증합니다. 배포 워크플로가 `STAGE_WEB_APPLICATION_YAML`, `PROD_WEB_APPLICATION_YAML` secret을 `application-<환경>.yml`로 쓰므로, 두 secret의 yml에 다음 항목을 추가합니다.
+
+```yaml
+harness:
+  github-app:
+    id: "<App ID>"
+    private-key: |
+      -----BEGIN RSA PRIVATE KEY-----
+      ...
+      -----END RSA PRIVATE KEY-----
+```
+
+- private key는 GitHub이 내려주는 PKCS#1(`BEGIN RSA PRIVATE KEY`)과 PKCS#8(`BEGIN PRIVATE KEY`) 형식을 모두 읽습니다. 한 줄로 넣을 때는 줄바꿈을 `\n`으로 적어도 됩니다.
+- 설정이 없으면 서버는 정상으로 뜨고, 하네스 API만 503을 돌려줍니다.
+- 원본 위치는 기본값(`themoment-team/datagsm-server`의 `master`, `harness/sync-manifest.yml`)을 쓰며, 바꿔야 할 때만 `harness.source.repository`, `harness.source.ref`, `harness.source.manifest-path`를 지정합니다.
+
+## App 설정
+
+GitHub App 설정 화면(**Settings → Developer settings → GitHub Apps**)에서 다음을 확인합니다. Callback URL과 사용자 인증 설정은 예전 대시보드가 로그인에 쓰므로, 대시보드를 내린 뒤에 바꿉니다.
+
+- **Privacy policy URL**: `https://github.com/themoment-team/datagsm-server/blob/master/harness/PRIVACY.md`
+- **Callback URL**: 예전 대시보드 로그인용 주소는 더 쓰지 않으므로 지웁니다. DataGSM은 사용자를 GitHub으로 로그인시키지 않습니다.
+- **Request user authorization (OAuth) during installation**: 같은 이유로 끕니다.
+- **Setup URL**: 비워 둡니다. 설치가 끝나면 화면이 레포 목록이나 상세를 다시 조회해 App으로 설치 여부를 확인합니다.
