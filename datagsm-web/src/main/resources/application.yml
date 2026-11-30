@@ -30,6 +30,11 @@ spring:
         dialect: org.hibernate.dialect.MySQLDialect
         default_batch_fetch_size: 100
     open-in-view: false
+  http:
+    clients:
+      # GitHub API처럼 Boot가 만든 RestClient.Builder로 호출하는 외부 요청이 응답 없이 스레드를 붙잡지 않게 한다
+      connect-timeout: 3s
+      read-timeout: 10s
   cloud:
     discord:
       webhook:
@@ -69,6 +74,10 @@ spring:
       include-binding-errors: always
       include-stacktrace: never
       include-exception: false
+harness:
+  github-app:
+    id: ${HARNESS_APP_ID:}
+    private-key: ${HARNESS_APP_PRIVATE_KEY:}
 storage:
   project-icon:
     bucket: ${PROJECT_ICON_BUCKET:datagsm-assets}

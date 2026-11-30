@@ -9,12 +9,14 @@ import team.themoment.datagsm.common.global.data.IconUploadRateLimitEnvironment
 import team.themoment.datagsm.common.global.data.ProjectIconStorageEnvironment
 import team.themoment.datagsm.common.global.data.PublicApiRateLimitEnvironment
 import team.themoment.datagsm.common.global.storage.ProjectIconUrlResolver
+import team.themoment.datagsm.web.global.data.HarnessEnvironment
 import team.themoment.datagsm.web.global.data.OauthJwtVerificationEnvironment
 
 @Configuration
 @EnableConfigurationProperties(
     ApiKeyEnvironment::class,
     CorsEnvironment::class,
+    HarnessEnvironment::class,
     IconUploadRateLimitEnvironment::class,
     OauthJwtVerificationEnvironment::class,
     ProjectIconStorageEnvironment::class,
