@@ -58,6 +58,35 @@ class HarnessSyncConfigWriterTest :
                     }
                 }
 
+                context("서버가 모르는 최상위 키가 있는 파일을 읽어 다시 쓰면") {
+                    it("모르는 키를 값 그대로 남기고 구형 exclude는 overrides로 바꿔 써야 한다") {
+                        val source =
+                            """
+                            # 주석은 남지 않는다
+                            groups: [claude]
+                            exclude: [a]
+                            future_option:
+                              mode: strict
+                              retries: 3
+                            """.trimIndent()
+
+                        val result = HarnessSyncConfigWriter.write(HarnessYamlParser.parseSyncConfig(source))
+
+                        result shouldBe
+                            """
+                            enabled: true
+                            groups:
+                              - claude
+                            overrides:
+                              a: false
+                            future_option:
+                              mode: strict
+                              retries: 3
+
+                            """.trimIndent()
+                    }
+                }
+
                 context("쓴 내용을 다시 읽으면") {
                     it("같은 설정이어야 한다") {
                         val config =
