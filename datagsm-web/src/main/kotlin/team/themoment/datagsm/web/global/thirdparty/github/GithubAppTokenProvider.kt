@@ -25,6 +25,7 @@ class GithubAppTokenProvider(
 ) {
     private val privateKey: PrivateKey by lazy { readPrivateKey() }
     private val installationTokens = ConcurrentHashMap<Long, CachedToken>()
+    private val installationLocks = ConcurrentHashMap<Long, Any>()
 
     @Volatile
     private var appJwt: CachedToken? = null
@@ -60,8 +61,8 @@ class GithubAppTokenProvider(
         val now = clock.instant()
         findValidInstallationToken(installationId, now)?.let { return it }
 
-        // 화면 하나가 여러 레포를 동시에 조회해도 같은 설치에 토큰을 한 번만 발급하도록 발급 구간을 직렬화한다
-        synchronized(installationTokens) {
+        // 화면 하나가 여러 레포를 동시에 조회해도 같은 설치에 토큰을 한 번만 발급하도록 설치별로 발급 구간을 직렬화한다
+        synchronized(installationLocks.computeIfAbsent(installationId) { Any() }) {
             findValidInstallationToken(installationId, clock.instant())?.let { return it }
             val response = githubApiClient.createInstallationToken(getAppJwt(), installationId)
             installationTokens[installationId] = CachedToken(response.token, response.expiresAt)
