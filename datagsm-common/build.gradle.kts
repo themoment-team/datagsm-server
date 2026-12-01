@@ -84,7 +84,7 @@ tasks.withType<Test> {
 
 kotlin {
     compilerOptions {
-        freeCompilerArgs.addAll("-Xjsr305=strict", "-Xemit-jvm-type-annotations")
+        freeCompilerArgs.addAll("-Xjsr305=strict")
     }
 }
 
