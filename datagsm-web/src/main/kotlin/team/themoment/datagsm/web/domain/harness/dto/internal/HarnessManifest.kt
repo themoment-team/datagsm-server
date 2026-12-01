@@ -1,5 +1,7 @@
 package team.themoment.datagsm.web.domain.harness.dto.internal
 
+import team.themoment.datagsm.common.domain.harness.constant.HarnessDomain
+
 data class HarnessManifest(
     val items: List<HarnessManifestItem>,
     val defaults: List<String>,
@@ -16,6 +18,9 @@ data class HarnessManifest(
         id: String,
         version: String,
     ): Boolean = "$id@$version" in itemsById
+
+    /** `<id>@vN` 항목에서 고정할 수 있는 버전(`vN`) 목록을 manifest 순서대로 돌려준다 */
+    fun versionsOf(id: String): List<String> = items.filter { it.id.startsWith("$id@") }.map { it.id.substringAfter('@') }
 }
 
 data class HarnessManifestItem(
@@ -27,17 +32,4 @@ data class HarnessManifestItem(
 ) {
     val isVersioned: Boolean
         get() = '@' in id
-}
-
-enum class HarnessDomain(
-    val value: String,
-) {
-    FRONTEND("frontend"),
-    BACKEND("backend"),
-    COMMON("common"),
-    ;
-
-    companion object {
-        fun from(value: String): HarnessDomain? = entries.firstOrNull { it.value == value }
-    }
 }

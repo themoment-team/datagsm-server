@@ -7,11 +7,18 @@ import org.springframework.http.client.ClientHttpResponse
 import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.body
+import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubAccountApiResponse
+import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubAppApiResponse
+import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubBranchApiResponse
+import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubContentApiResponse
+import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubGitRefApiResponse
 import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubInstallationApiResponse
 import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubInstallationTokenApiResponse
+import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubPullRequestApiResponse
 import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubRepositoryApiResponse
 import team.themoment.sdk.exception.ExpectedException
 import team.themoment.sdk.logging.logger.logger
+import java.util.Base64
 
 /**
  * GitHub REST API 호출. 404의 의미가 호출마다 달라(App 미설치, 파일 없음 등) 공통 Feign 오류 변환 대신 호출별로 처리한다.
@@ -34,6 +41,8 @@ class GithubApiClient(
         private const val RAW_MEDIA_TYPE = "application/vnd.github.raw+json"
         private const val API_VERSION_HEADER = "X-GitHub-Api-Version"
         private const val API_VERSION = "2022-11-28"
+        private const val PAGE_SIZE = 100
+        private const val MAX_BRANCH_PAGES = 10
         private const val ERROR_BODY_LOG_LIMIT = 300
     }
 
@@ -73,18 +82,8 @@ class GithubApiClient(
         owner: String,
         repo: String,
     ): GithubRepositoryApiResponse =
-        restClient
-            .get()
-            .uri("/repos/{owner}/{repo}", owner, repo)
-            .headers { it.setBearerAuth(token) }
-            .exchange { request, response ->
-                when {
-                    response.statusCode.value() == HttpStatus.NOT_FOUND.value() ->
-                        throw ExpectedException("GitHub 레포지토리를 찾을 수 없습니다.", HttpStatus.NOT_FOUND)
-                    response.statusCode.isError -> throw upstreamFailure(request, response)
-                    else -> response.bodyTo(GithubRepositoryApiResponse::class.java) ?: throw emptyResponse()
-                }
-            }
+        findRepository(token, owner, repo)
+            ?: throw ExpectedException("GitHub 레포지토리를 찾을 수 없습니다.", HttpStatus.NOT_FOUND)
 
     /** 파일이 없으면 null을 돌려준다. `path`는 레포 루트 기준 경로다. */
     fun findFileContent(
@@ -111,6 +110,232 @@ class GithubApiClient(
                     else -> response.bodyTo(String::class.java).orEmpty()
                 }
             }
+
+    /** 파일이 없으면 null을 돌려준다. 파일을 덮어쓸 때 필요한 blob sha를 얻는다 */
+    fun findFileSha(
+        token: String,
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String,
+    ): String? =
+        restClient
+            .get()
+            .uri { builder ->
+                builder
+                    .pathSegment("repos", owner, repo, "contents", *path.split("/").toTypedArray())
+                    .queryParam("ref", "{ref}")
+                    .build(ref)
+            }.headers { it.setBearerAuth(token) }
+            .exchange { request, response ->
+                when {
+                    response.statusCode.value() == HttpStatus.NOT_FOUND.value() -> null
+                    response.statusCode.isError -> throw upstreamFailure(request, response)
+                    else -> response.bodyTo(GithubContentApiResponse::class.java)?.sha
+                }
+            }
+
+    fun putFileContent(
+        token: String,
+        owner: String,
+        repo: String,
+        path: String,
+        branch: String,
+        message: String,
+        content: String,
+        sha: String?,
+    ) {
+        val body =
+            buildMap {
+                put("message", message)
+                put("content", Base64.getEncoder().encodeToString(content.toByteArray(Charsets.UTF_8)))
+                put("branch", branch)
+                sha?.let { put("sha", it) }
+            }
+        restClient
+            .put()
+            .uri { it.pathSegment("repos", owner, repo, "contents", *path.split("/").toTypedArray()).build() }
+            .headers { it.setBearerAuth(token) }
+            .body(body)
+            .retrieve()
+            .onStatus({ it.isError }) { request, response -> throw upstreamFailure(request, response) }
+            .toBodilessEntity()
+    }
+
+    /** 앱 설치 화면 주소에 쓰는 App slug. App JWT로 호출한다 */
+    fun getApp(appJwt: String): GithubAppApiResponse =
+        restClient
+            .get()
+            .uri("/app")
+            .headers { it.setBearerAuth(appJwt) }
+            .retrieve()
+            .onStatus({ it.isError }) { request, response -> throw upstreamFailure(request, response) }
+            .body<GithubAppApiResponse>()
+            ?: throw emptyResponse()
+
+    /** 사용자와 조직 모두 조회한다. 없으면 null을 돌려준다 */
+    fun findAccount(
+        token: String,
+        login: String,
+    ): GithubAccountApiResponse? =
+        restClient
+            .get()
+            .uri("/users/{login}", login)
+            .headers { it.setBearerAuth(token) }
+            .exchange { request, response ->
+                when {
+                    response.statusCode.value() == HttpStatus.NOT_FOUND.value() -> null
+                    response.statusCode.isError -> throw upstreamFailure(request, response)
+                    else -> response.bodyTo(GithubAccountApiResponse::class.java)
+                }
+            }
+
+    /** 토큰으로 볼 수 없는 레포(없는 레포, 권한 밖 비공개 레포)면 null을 돌려준다 */
+    fun findRepository(
+        token: String,
+        owner: String,
+        repo: String,
+    ): GithubRepositoryApiResponse? =
+        restClient
+            .get()
+            .uri("/repos/{owner}/{repo}", owner, repo)
+            .headers { it.setBearerAuth(token) }
+            .exchange { request, response ->
+                when {
+                    response.statusCode.value() == HttpStatus.NOT_FOUND.value() -> null
+                    response.statusCode.isError -> throw upstreamFailure(request, response)
+                    else -> response.bodyTo(GithubRepositoryApiResponse::class.java)
+                }
+            }
+
+    /** 생성 시각 내림차순으로 최근 PR 100개를 돌려준다 */
+    fun listRecentPullRequests(
+        token: String,
+        owner: String,
+        repo: String,
+        state: String,
+    ): List<GithubPullRequestApiResponse> =
+        restClient
+            .get()
+            .uri { builder ->
+                builder
+                    .path("/repos/{owner}/{repo}/pulls")
+                    .queryParam("state", state)
+                    .queryParam("sort", "created")
+                    .queryParam("direction", "desc")
+                    .queryParam("per_page", PAGE_SIZE)
+                    .build(owner, repo)
+            }.headers { it.setBearerAuth(token) }
+            .retrieve()
+            .onStatus({ it.isError }) { request, response -> throw upstreamFailure(request, response) }
+            .body<List<GithubPullRequestApiResponse>>()
+            .orEmpty()
+
+    /** 브랜치가 많은 레포에서 응답이 길어지지 않도록 [MAX_BRANCH_PAGES] 페이지까지만 읽는다 */
+    fun listBranchNames(
+        token: String,
+        owner: String,
+        repo: String,
+    ): List<String> {
+        val names = mutableListOf<String>()
+        for (page in 1..MAX_BRANCH_PAGES) {
+            val branches =
+                restClient
+                    .get()
+                    .uri { builder ->
+                        builder
+                            .path("/repos/{owner}/{repo}/branches")
+                            .queryParam("per_page", PAGE_SIZE)
+                            .queryParam("page", page)
+                            .build(owner, repo)
+                    }.headers { it.setBearerAuth(token) }
+                    .retrieve()
+                    .onStatus({ it.isError }) { request, response -> throw upstreamFailure(request, response) }
+                    .body<List<GithubBranchApiResponse>>()
+                    .orEmpty()
+            names += branches.map { it.name }
+            if (branches.size < PAGE_SIZE) break
+        }
+        return names
+    }
+
+    /** 브랜치가 없으면 null을 돌려준다. 커밋이 없는 빈 레포면 GitHub이 409를 준다 */
+    fun findBranchHeadSha(
+        token: String,
+        owner: String,
+        repo: String,
+        branch: String,
+    ): String? =
+        restClient
+            .get()
+            .uri { builder ->
+                builder.pathSegment("repos", owner, repo, "git", "ref", "heads", *branch.split("/").toTypedArray()).build()
+            }.headers { it.setBearerAuth(token) }
+            .exchange { request, response ->
+                when (response.statusCode.value()) {
+                    HttpStatus.NOT_FOUND.value() -> null
+                    HttpStatus.CONFLICT.value() ->
+                        throw ExpectedException("커밋이 없는 레포지토리에는 설정 PR을 만들 수 없습니다.", HttpStatus.CONFLICT)
+                    else ->
+                        if (response.statusCode.isError) {
+                            throw upstreamFailure(request, response)
+                        } else {
+                            response.bodyTo(GithubGitRefApiResponse::class.java)?.target?.sha
+                        }
+                }
+            }
+
+    fun createBranch(
+        token: String,
+        owner: String,
+        repo: String,
+        branch: String,
+        sha: String,
+    ) {
+        restClient
+            .post()
+            .uri("/repos/{owner}/{repo}/git/refs", owner, repo)
+            .headers { it.setBearerAuth(token) }
+            .body(mapOf("ref" to "refs/heads/$branch", "sha" to sha))
+            .retrieve()
+            .onStatus({ it.isError }) { request, response -> throw upstreamFailure(request, response) }
+            .toBodilessEntity()
+    }
+
+    fun deleteBranch(
+        token: String,
+        owner: String,
+        repo: String,
+        branch: String,
+    ) {
+        restClient
+            .delete()
+            .uri { builder ->
+                builder.pathSegment("repos", owner, repo, "git", "refs", "heads", *branch.split("/").toTypedArray()).build()
+            }.headers { it.setBearerAuth(token) }
+            .retrieve()
+            .onStatus({ it.isError }) { request, response -> throw upstreamFailure(request, response) }
+            .toBodilessEntity()
+    }
+
+    fun createPullRequest(
+        token: String,
+        owner: String,
+        repo: String,
+        head: String,
+        base: String,
+        title: String,
+        body: String,
+    ): GithubPullRequestApiResponse =
+        restClient
+            .post()
+            .uri("/repos/{owner}/{repo}/pulls", owner, repo)
+            .headers { it.setBearerAuth(token) }
+            .body(mapOf("title" to title, "head" to head, "base" to base, "body" to body))
+            .retrieve()
+            .onStatus({ it.isError }) { request, response -> throw upstreamFailure(request, response) }
+            .body<GithubPullRequestApiResponse>()
+            ?: throw emptyResponse()
 
     private fun upstreamFailure(
         request: HttpRequest,

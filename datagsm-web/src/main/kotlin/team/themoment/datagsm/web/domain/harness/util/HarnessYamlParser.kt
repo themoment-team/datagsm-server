@@ -5,7 +5,7 @@ import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
 import org.yaml.snakeyaml.constructor.SafeConstructor
 import org.yaml.snakeyaml.error.YAMLException
-import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessDomain
+import team.themoment.datagsm.common.domain.harness.constant.HarnessDomain
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessManifest
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessManifestItem
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessSyncConfig

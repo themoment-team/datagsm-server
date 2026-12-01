@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.test.web.client.MockRestServiceServer
 import org.springframework.test.web.client.match.MockRestRequestMatchers.header
+import org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath
 import org.springframework.test.web.client.match.MockRestRequestMatchers.method
 import org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo
 import org.springframework.test.web.client.response.MockRestResponseCreators.withStatus
@@ -156,6 +157,89 @@ class GithubApiClientTest :
                             .andRespond(withStatus(HttpStatus.NOT_FOUND))
 
                         githubApiClient.findFileContent("ghs_abc", "acme", "api", ".harness/sync.yml", "feature/x") shouldBe null
+                    }
+                }
+            }
+
+            describe("putFileContent 메서드는") {
+                context("기존 파일을 덮어쓰면") {
+                    it("내용을 Base64로 인코딩하고 기존 sha와 브랜치를 함께 보내야 한다") {
+                        server
+                            .expect(requestTo("https://api.github.com/repos/acme/api/contents/.harness/sync.yml"))
+                            .andExpect(method(HttpMethod.PUT))
+                            .andExpect(jsonPath("$.content").value("ZW5hYmxlZDogZmFsc2UK"))
+                            .andExpect(jsonPath("$.branch").value("harness-config/1"))
+                            .andExpect(jsonPath("$.sha").value("file-sha"))
+                            .andExpect(jsonPath("$.message").value("chore"))
+                            .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON))
+
+                        githubApiClient.putFileContent(
+                            "ghs_abc",
+                            "acme",
+                            "api",
+                            ".harness/sync.yml",
+                            "harness-config/1",
+                            "chore",
+                            "enabled: false\n",
+                            "file-sha",
+                        )
+                    }
+                }
+
+                context("새 파일을 만들면") {
+                    it("sha를 보내지 않아야 한다") {
+                        server
+                            .expect(requestTo("https://api.github.com/repos/acme/api/contents/.harness/sync.yml"))
+                            .andExpect(jsonPath("$.sha").doesNotExist())
+                            .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON))
+
+                        githubApiClient.putFileContent("ghs_abc", "acme", "api", ".harness/sync.yml", "b", "m", "x", null)
+                    }
+                }
+            }
+
+            describe("findBranchHeadSha 메서드는") {
+                context("슬래시가 들어간 브랜치면") {
+                    it("경로를 유지해 조회하고 커밋 sha를 반환해야 한다") {
+                        server
+                            .expect(requestTo("https://api.github.com/repos/acme/api/git/ref/heads/release/v1"))
+                            .andRespond(
+                                withSuccess("""{"ref": "refs/heads/release/v1", "object": {"sha": "abc"}}""", MediaType.APPLICATION_JSON),
+                            )
+
+                        githubApiClient.findBranchHeadSha("ghs_abc", "acme", "api", "release/v1") shouldBe "abc"
+                    }
+                }
+
+                context("커밋이 없는 빈 레포면") {
+                    it("충돌 오류를 던져야 한다") {
+                        server
+                            .expect(requestTo("https://api.github.com/repos/acme/api/git/ref/heads/main"))
+                            .andRespond(withStatus(HttpStatus.CONFLICT))
+
+                        val exception =
+                            shouldThrow<ExpectedException> { githubApiClient.findBranchHeadSha("ghs_abc", "acme", "api", "main") }
+
+                        exception.statusCode shouldBe HttpStatus.CONFLICT
+                    }
+                }
+            }
+
+            describe("listBranchNames 메서드는") {
+                context("브랜치가 한 페이지를 넘으면") {
+                    it("마지막 페이지까지 이어서 읽어야 한다") {
+                        val firstPage = (1..100).joinToString(",", "[", "]") { """{"name": "b$it"}""" }
+                        server
+                            .expect(requestTo("https://api.github.com/repos/acme/api/branches?per_page=100&page=1"))
+                            .andRespond(withSuccess(firstPage, MediaType.APPLICATION_JSON))
+                        server
+                            .expect(requestTo("https://api.github.com/repos/acme/api/branches?per_page=100&page=2"))
+                            .andRespond(withSuccess("""[{"name": "main"}]""", MediaType.APPLICATION_JSON))
+
+                        val result = githubApiClient.listBranchNames("ghs_abc", "acme", "api")
+
+                        result.size shouldBe 101
+                        result.last() shouldBe "main"
                     }
                 }
             }
