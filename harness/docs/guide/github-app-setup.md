@@ -17,7 +17,7 @@ GitHub App을 대상 레포에 설치하면 하네스가 설치 범위 안의 `.
 
 | 권한 | 용도 |
 |------|------|
-| Contents (Read & Write) | `.harness/sync.yml`과 manifest 읽기, 동기화 브랜치에 파일 커밋, 설정 PR용 `harness-config/*` 브랜치와 커밋 생성 |
+| Contents (Read & Write) | `.harness/sync.yml`과 manifest 읽기, 동기화 브랜치에 파일 커밋, 설정 PR용 `harness-config/*` 브랜치와 커밋 생성, 요청이 실패하면 그 브랜치 삭제 |
 | Pull requests (Read & Write) | 동기화·설정 PR 생성, 제목·대상 브랜치 수정, 최근 PR 조회 |
 | Metadata (Read) | 레포 이름, 기본 브랜치, 브랜치 목록, 설치 주소에 쓸 소유자 계정 ID 확인 |
 
@@ -59,7 +59,7 @@ harness:
 
 GitHub App 설정 화면(**Settings → Developer settings → GitHub Apps**)에서 다음을 확인합니다. Callback URL과 사용자 인증 설정은 예전 대시보드가 로그인에 쓰므로, 대시보드를 내린 뒤에 바꿉니다.
 
-- **Privacy policy URL**: `https://github.com/themoment-team/datagsm-server/blob/master/harness/PRIVACY.md`
+- **Privacy policy URL**: `https://github.com/themoment-team/datagsm-server/blob/master/harness/PRIVACY.md`. 이 파일은 develop이 master로 릴리즈된 뒤에 생기므로, 그 전에 바꾸면 링크가 404가 됩니다. 릴리즈 후에 바꾸고, 그때까지 원본 레포의 기존 `PRIVACY.md`는 지우지 않습니다.
 - **Callback URL**: 예전 대시보드 로그인용 주소는 더 쓰지 않으므로 지웁니다. DataGSM은 사용자를 GitHub으로 로그인시키지 않습니다.
 - **Request user authorization (OAuth) during installation**: 같은 이유로 끕니다.
 - **Setup URL**: 비워 둡니다. 설치가 끝나면 화면이 레포 목록이나 상세를 다시 조회해 App으로 설치 여부를 확인합니다.

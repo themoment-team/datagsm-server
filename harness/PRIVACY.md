@@ -15,7 +15,7 @@ The App requests the following GitHub permissions:
 
 | Permission | Purpose |
 |------------|---------|
-| **Contents** (Read & Write) | Read `.harness/sync.yml` and the harness manifest; write synced configuration files on sync branches; on a user's request, create a `harness-config/*` branch and commit an updated `.harness/sync.yml` |
+| **Contents** (Read & Write) | Read `.harness/sync.yml` and the harness manifest; write synced configuration files on sync branches; on a user's request, create a `harness-config/*` branch and commit an updated `.harness/sync.yml`, and delete that branch if the request fails |
 | **Pull requests** (Read & Write) | Open sync and settings pull requests, update their title and base branch, and list recent pull requests to show sync history |
 | **Metadata** (Read) | Read repository names, default branches and branch lists, and the public account ID of a repository owner to build the installation link |
 
@@ -26,11 +26,11 @@ The DataGSM web server only accesses repositories that are registered to a DataG
 - **Automated sync** runs entirely within GitHub Actions runners, which are ephemeral. No data persists after a workflow run completes, except a short-lived run result kept as a workflow artifact for 3 days.
 - **The DataGSM web server** does not store repository contents, pull requests or other data read from GitHub in its database. Each request reads the current state from GitHub.
 - The DataGSM web server keeps installation tokens in memory until shortly before they expire (at most 1 hour). They are not written to disk or to the database.
-- The DataGSM web server records request logs that include request paths (which contain repository owner and name), request bodies such as the selected sync items, and error details from GitHub API calls. These logs are used to operate and debug the service.
+- The DataGSM web server records a log entry for each request and response. Each entry includes the client IP address, User-Agent, request path (which contains the repository owner and name), request body such as the selected sync items, and the full response body. For AI Harness requests the response body contains data read from GitHub: the `.harness/sync.yml` content of the target branch, branch lists, recent pull request titles and links, and sync settings. Error details from GitHub API calls are logged as well. These logs are stored in AWS CloudWatch (`ap-northeast-2`), kept for 30 days and used only to operate and debug the service.
 
 ## Data Sharing
 
-No data is transmitted to any third party. The App communicates only with the GitHub API, using installation tokens scoped to the repositories it is installed on.
+No data is transmitted to third parties other than the infrastructure provider that hosts the DataGSM web server and its logs (AWS). The App communicates only with the GitHub API, using installation tokens scoped to the repositories it is installed on.
 
 ## Personal Data
 
