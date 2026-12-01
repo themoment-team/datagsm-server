@@ -147,7 +147,11 @@ class HarnessController(
             ),
             ApiResponse(responseCode = "403", description = "내 프로젝트에 등록된 레포지토리가 아님", content = [Content()]),
             ApiResponse(responseCode = "404", description = "AI 하네스가 설치되지 않은 레포지토리", content = [Content()]),
-            ApiResponse(responseCode = "409", description = "이미 열린 설정 PR이 있거나 커밋이 없는 레포지토리", content = [Content()]),
+            ApiResponse(
+                responseCode = "409",
+                description = "이미 열린 설정 PR이 있거나 커밋이 없는 레포지토리. 거의 동시에 들어온 두 요청은 둘 다 통과해 PR이 두 개 열릴 수 있음",
+                content = [Content()],
+            ),
             ApiResponse(responseCode = "422", description = "레포지토리의 .harness/sync.yml 형식이 올바르지 않음", content = [Content()]),
             ApiResponse(responseCode = "502", description = "GitHub 요청 실패", content = [Content()]),
         ],

@@ -30,7 +30,10 @@ class CreateHarnessConfigPullRequestServiceImpl(
     private val clock: Clock = Clock.systemUTC(),
 ) : CreateHarnessConfigPullRequestService {
     companion object {
-        const val PULL_REQUEST_TITLE = "chore: AI 하네스 동기화 설정 변경"
+        const val COMMIT_MESSAGE = "chore: AI 하네스 동기화 설정 변경"
+
+        // 동기화 엔진처럼 language가 ko인 레포는 themoment PR 제목 규칙(`[scope] 제목`, 콜론 없음)을 따른다
+        const val KOREAN_PULL_REQUEST_TITLE = "[global] AI 하네스 동기화 설정 변경"
         private val BRANCH_TIMESTAMP = DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneOffset.UTC)
     }
 
@@ -49,6 +52,7 @@ class CreateHarnessConfigPullRequestServiceImpl(
             throw ExpectedException("변경된 동기화 설정이 없습니다.", HttpStatus.BAD_REQUEST)
         }
 
+        // 확인과 생성 사이에 잠금이 없어 거의 동시에 들어온 두 요청은 둘 다 PR을 만들 수 있다. 결과가 PR 하나 더 생기는 정도라 막지 않는다
         val hasOpenConfigPullRequest =
             githubApiClient
                 .listRecentPullRequests(token, repository.owner, repository.repo, "open")
@@ -67,7 +71,7 @@ class CreateHarnessConfigPullRequestServiceImpl(
                     repo = repository.repo,
                     path = HarnessGithubAccessor.CONFIG_PATH,
                     branch = branch,
-                    message = PULL_REQUEST_TITLE,
+                    message = COMMIT_MESSAGE,
                     content = change.content,
                     sha = githubApiClient.findFileSha(token, repository.owner, repository.repo, HarnessGithubAccessor.CONFIG_PATH, branch),
                 )
@@ -77,7 +81,7 @@ class CreateHarnessConfigPullRequestServiceImpl(
                     repo = repository.repo,
                     head = branch,
                     base = target.branch,
-                    title = PULL_REQUEST_TITLE,
+                    title = if (context.config.language == "ko") KOREAN_PULL_REQUEST_TITLE else COMMIT_MESSAGE,
                     body = buildBody(context, target, change),
                 )
             } catch (e: Exception) {

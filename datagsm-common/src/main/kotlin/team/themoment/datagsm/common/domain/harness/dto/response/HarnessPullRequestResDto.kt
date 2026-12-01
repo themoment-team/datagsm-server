@@ -9,7 +9,7 @@ import java.time.Instant
 data class HarnessPullRequestResDto(
     @field:Schema(description = "PR 번호", example = "12")
     val number: Int,
-    @field:Schema(description = "PR 제목", example = "chore: AI 하네스 동기화 설정 변경")
+    @field:Schema(description = "PR 제목", example = "[global] AI 하네스 동기화 설정 변경")
     val title: String,
     @field:Schema(description = "PR 주소", example = "https://github.com/themoment-team/datagsm-server/pull/12")
     val url: String,

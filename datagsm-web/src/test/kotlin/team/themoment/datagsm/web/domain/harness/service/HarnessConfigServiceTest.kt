@@ -244,6 +244,39 @@ class HarnessConfigServiceTest :
                     }
                 }
 
+                context("레포 설정의 language가 ko이면") {
+                    it("PR 제목은 [scope] 형식으로, 커밋 메시지는 그대로 써야 한다") {
+                        val title = slot<String>()
+                        val message = slot<String>()
+                        every { mockAccessor.loadContext("acme", "api") } returns
+                            context(config = HarnessSyncConfig(language = "ko"), configSource = "language: ko\n")
+                        every {
+                            mockGithubApiClient.createPullRequest(any(), any(), any(), any(), "develop", capture(title), any())
+                        } answers { pullRequest(14, arg(3), state = "open") }
+                        every {
+                            mockGithubApiClient.putFileContent(any(), any(), any(), any(), any(), capture(message), any(), any())
+                        } returns Unit
+
+                        service.execute("acme", "api", disableRequest)
+
+                        title.captured shouldBe "[global] AI 하네스 동기화 설정 변경"
+                        message.captured shouldBe "chore: AI 하네스 동기화 설정 변경"
+                    }
+                }
+
+                context("레포 설정에 language가 없으면") {
+                    it("기존 PR 제목을 써야 한다") {
+                        val title = slot<String>()
+                        every {
+                            mockGithubApiClient.createPullRequest(any(), any(), any(), any(), "develop", capture(title), any())
+                        } answers { pullRequest(15, arg(3), state = "open") }
+
+                        service.execute("acme", "api", disableRequest)
+
+                        title.captured shouldBe "chore: AI 하네스 동기화 설정 변경"
+                    }
+                }
+
                 context("대상 브랜치에 기존 설정 파일이 있으면") {
                     it("주석과 키 순서가 유지되지 않는다는 안내를 넣어야 한다") {
                         val body = slot<String>()
