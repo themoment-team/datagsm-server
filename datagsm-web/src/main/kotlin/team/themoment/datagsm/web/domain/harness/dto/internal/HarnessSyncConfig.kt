@@ -12,6 +12,8 @@ data class HarnessSyncConfig(
     val branchPrefix: String? = null,
     val language: String? = null,
     val prLabel: Boolean? = null,
+    // 서버가 모르는 최상위 키. 엔진에 새 키가 생겨도 웹에서 저장할 때 빠지지 않도록 그대로 다시 쓴다
+    val extra: Map<Any?, Any?> = emptyMap(),
 )
 
 sealed interface HarnessSyncOverride {

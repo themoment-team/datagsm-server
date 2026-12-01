@@ -6,6 +6,7 @@ dependencies {
     "runtimeOnly"(dependency.Dependencies.JJWT_JACKSON)
 
     "implementation"(dependency.Dependencies.SNAKEYAML)
+    "implementation"(dependency.Dependencies.SPRING_BOOT_RESTCLIENT)
 
     "implementation"(dependency.Dependencies.POI)
     "implementation"(dependency.Dependencies.POI_OOXML)

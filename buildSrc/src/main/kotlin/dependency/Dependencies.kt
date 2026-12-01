@@ -45,6 +45,9 @@ object Dependencies {
     // YAML (버전은 Spring Boot BOM이 관리한다)
     const val SNAKEYAML = "org.yaml:snakeyaml"
 
+    // RestClient.Builder 자동 설정 (버전은 Spring Boot BOM이 관리한다)
+    const val SPRING_BOOT_RESTCLIENT = "org.springframework.boot:spring-boot-restclient"
+
     // Jakarta EE
     const val JAKARTA_PERSISTENCE_API = "jakarta.persistence:jakarta.persistence-api"
     const val JAKARTA_TRANSACTION_API = "jakarta.transaction:jakarta.transaction-api"

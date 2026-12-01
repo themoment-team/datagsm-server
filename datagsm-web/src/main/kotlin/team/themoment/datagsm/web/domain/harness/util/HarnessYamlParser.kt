@@ -18,6 +18,10 @@ import team.themoment.sdk.logging.logger.logger
  * 동기화 엔진(`harness/scripts/list-installed-repos.py`)과 같은 YAML 1.1 규칙과 하위 호환 규칙을 따른다.
  */
 object HarnessYamlParser {
+    // 구형 exclude/include는 읽을 때 overrides로 바뀌므로 알려진 키로 본다
+    private val SYNC_CONFIG_KEYS =
+        setOf("enabled", "groups", "overrides", "base_branch", "branch_prefix", "language", "pr_label", "exclude", "include")
+
     fun parseManifest(source: String): HarnessManifest =
         try {
             val root = load(source) as? Map<*, *> ?: invalid("manifest root must be a mapping")
@@ -50,6 +54,7 @@ object HarnessYamlParser {
                 branchPrefix = optional<String>(root, "branch_prefix"),
                 language = optional<String>(root, "language"),
                 prLabel = optional<Boolean>(root, "pr_label"),
+                extra = root.filterKeys { it !in SYNC_CONFIG_KEYS },
             )
         } catch (e: IllegalArgumentException) {
             logger().warn("Rejected invalid harness sync config {}", e.message)
