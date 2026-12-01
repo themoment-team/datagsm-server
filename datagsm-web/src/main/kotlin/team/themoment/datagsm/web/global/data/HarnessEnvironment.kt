@@ -1,0 +1,32 @@
+package team.themoment.datagsm.web.global.data
+
+import org.springframework.boot.context.properties.ConfigurationProperties
+
+/**
+ * AI 하네스 API가 GitHub App으로 인증하고 하네스 원본을 읽는 데 쓰는 설정.
+ * App 자격 증명이 없는 환경에서도 서버는 뜨고, 하네스 API를 호출할 때만 실패한다.
+ */
+@ConfigurationProperties(prefix = "harness")
+data class HarnessEnvironment(
+    val githubApp: GithubApp = GithubApp(),
+    val source: Source = Source(),
+) {
+    data class GithubApp(
+        val id: String = "",
+        // 환경 변수로 넘길 때 줄바꿈을 `\n`으로 적는 경우가 많아 읽을 때 복원한다
+        val privateKey: String = "",
+    ) {
+        val isConfigured: Boolean
+            get() = id.isNotBlank() && privateKey.isNotBlank()
+
+        // data class 기본 toString이 로그나 예외 메시지로 개인 키를 내보내지 않게 가린다
+        override fun toString(): String = "GithubApp(id=$id, privateKey=${if (privateKey.isBlank()) "" else "[MASKED]"})"
+    }
+
+    data class Source(
+        val repository: String = "themoment-team/datagsm-server",
+        // 동기화 워크플로가 배포하는 브랜치와 같아야 화면과 실제 동기화 결과가 일치한다
+        val ref: String = "master",
+        val manifestPath: String = "harness/sync-manifest.yml",
+    )
+}

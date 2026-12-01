@@ -263,7 +263,7 @@ git checkout -b refactor/optimize-club-query
 **기본 원칙: 도메인명을 우선 사용하고, 모듈명은 횡단관심사에서만 사용**합니다.
 
 **도메인 레벨:**
-- `account`, `application`, `auth`, `client`, `club`, `event`, `neis`, `oauth`, `project`, `student`, `teacher`, `userinfo`, `utility`
+- `account`, `application`, `auth`, `client`, `club`, `event`, `harness`, `neis`, `oauth`, `project`, `student`, `teacher`, `userinfo`, `utility`
 - 특정 기능이나 도메인에 관련된 변경사항에 사용
 - 각 모듈의 `domain/` 바로 아래 디렉터리명이 도메인명입니다
 
@@ -310,7 +310,7 @@ vYYYYMMDD.n (릴리즈용)
 ```
 
 **유효한 Scope:**
-- **도메인명 (기본 사용)**: `account`, `application`, `auth`, `client`, `club`, `event`, `neis`, `oauth`, `project`, `student`, `teacher`, `userinfo`, `utility`
+- **도메인명 (기본 사용)**: `account`, `application`, `auth`, `client`, `club`, `event`, `harness`, `neis`, `oauth`, `project`, `student`, `teacher`, `userinfo`, `utility`
 - **모듈명 (횡단관심사만)**: `web`, `oauth`, `openapi`, `shared`, `ksp`, `global`
 - **기타**: `global`, `ci/cd`
 
