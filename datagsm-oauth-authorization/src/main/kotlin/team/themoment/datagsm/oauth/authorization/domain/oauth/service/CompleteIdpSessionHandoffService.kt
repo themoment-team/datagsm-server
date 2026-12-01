@@ -4,7 +4,7 @@ import org.springframework.http.ResponseEntity
 
 interface CompleteIdpSessionHandoffService {
     fun execute(
-        ticket: String,
+        ticket: String?,
         verifier: String?,
         secFetchSite: String?,
         secFetchMode: String?,

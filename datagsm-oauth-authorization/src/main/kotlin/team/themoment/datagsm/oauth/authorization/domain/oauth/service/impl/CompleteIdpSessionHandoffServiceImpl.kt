@@ -38,7 +38,7 @@ class CompleteIdpSessionHandoffServiceImpl(
 
     @Transactional(readOnly = true)
     override fun execute(
-        ticket: String,
+        ticket: String?,
         verifier: String?,
         secFetchSite: String?,
         secFetchMode: String?,
@@ -54,7 +54,7 @@ class CompleteIdpSessionHandoffServiceImpl(
         }
 
     private fun handoff(
-        ticket: String,
+        ticket: String?,
         verifier: String?,
         secFetchSite: String?,
         secFetchMode: String?,
@@ -63,7 +63,7 @@ class CompleteIdpSessionHandoffServiceImpl(
         verifyTopLevelNavigation(secFetchSite, secFetchMode)
 
         val handoff =
-            idpSessionHandoffRedisRepository.findByIdOrNull(ticket)
+            ticket?.let { idpSessionHandoffRedisRepository.findByIdOrNull(it) }
                 ?: throw OAuthException.InvalidRequest("인증 티켓이 없거나 만료되었습니다.")
 
         // ticket과 verifier는 같은 URL로 전달되므로 verifier만으로 유출을 막지는 못한다.
@@ -80,7 +80,7 @@ class CompleteIdpSessionHandoffServiceImpl(
         // 이미 만들어둔 IdP 세션은 브라우저에 전달되지 못한 채 Redis에 남는다.
         verifyRedirectUrlStillAllowed(handoff)
 
-        idpSessionHandoffRedisRepository.deleteById(ticket)
+        idpSessionHandoffRedisRepository.deleteById(handoff.ticket)
 
         recordUserAgent(handoff.sessionId, userAgent)
 

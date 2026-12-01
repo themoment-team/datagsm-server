@@ -271,6 +271,15 @@ class CompleteIdpSessionHandoffServiceTest :
                     }
                 }
 
+                context("ticket 파라미터가 아예 빠졌을 때") {
+                    it("스프링 기본 400이 아닌 session_expired 오류 화면으로 처리되어야 한다") {
+                        val response = completeIdpSessionHandoffService.execute(null, testVerifier, "same-site", "navigate")
+
+                        response.shouldRedirectToSessionExpired()
+                        verify(exactly = 0) { mockIdpSessionHandoffRedisRepository.findById(any()) }
+                    }
+                }
+
                 context("유효하지 않거나 만료된 티켓이 주어졌을 때") {
                     beforeEach {
                         every { mockIdpSessionHandoffRedisRepository.findById(any()) } returns Optional.empty()

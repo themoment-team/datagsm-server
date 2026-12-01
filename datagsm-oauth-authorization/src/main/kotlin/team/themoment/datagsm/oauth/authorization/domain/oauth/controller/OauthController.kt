@@ -109,7 +109,7 @@ class OauthController(
             ApiResponse(
                 responseCode = "302",
                 description =
-                    "세션 쿠키 설정 후 클라이언트 콜백으로 이동. 티켓 만료·재사용, verifier 불일치, 허용되지 않은 탐색 헤더, " +
+                    "세션 쿠키 설정 후 클라이언트 콜백으로 이동. 티켓 누락·만료·재사용, verifier 불일치, 허용되지 않은 탐색 헤더, " +
                         "클라이언트 삭제 또는 콜백 주소 등록 해제 시에는 쿠키 없이 프론트엔드 /oauth/error?error=session_expired로 이동",
                 headers = [
                     Header(
@@ -128,8 +128,8 @@ class OauthController(
         ],
     )
     fun completeIdpSessionHandoff(
-        @Parameter(description = "로그인 처리 응답의 Location에 포함된 일회용 티켓", required = true)
-        @RequestParam ticket: String,
+        @Parameter(description = "로그인 처리 응답의 Location에 포함된 일회용 티켓. 바인딩은 선택이지만 누락 시 오류 화면으로 이동합니다.")
+        @RequestParam(required = false) ticket: String?,
         @Parameter(description = "티켓과 함께 발급된 검증 값. 바인딩은 선택이지만 누락 시 오류 화면으로 이동합니다.")
         @RequestParam(required = false) verifier: String?,
         @RequestHeader(name = "Sec-Fetch-Site", required = false) secFetchSite: String?,
