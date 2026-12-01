@@ -21,7 +21,6 @@ import team.themoment.datagsm.common.domain.oauth.dto.request.OauthAuthorizeReqD
 import team.themoment.datagsm.common.domain.oauth.entity.IdpSessionRedisEntity
 import team.themoment.datagsm.common.domain.oauth.entity.OauthAuthorizeStateRedisEntity
 import team.themoment.datagsm.common.domain.oauth.entity.OauthConsentJpaEntity
-import team.themoment.datagsm.common.domain.oauth.exception.OAuthException
 import team.themoment.datagsm.common.domain.oauth.repository.IdpSessionRedisRepository
 import team.themoment.datagsm.common.domain.oauth.repository.OauthAuthorizeStateRedisRepository
 import team.themoment.datagsm.common.domain.oauth.repository.OauthConsentJpaRepository
@@ -33,6 +32,7 @@ import team.themoment.datagsm.oauth.authorization.domain.oauth.component.Pending
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.IssueAuthorizationCodeService
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.impl.StartOauthAuthorizeFlowServiceImpl
 import team.themoment.datagsm.oauth.authorization.global.data.OauthJwtProvisionEnvironment
+import team.themoment.sdk.exception.ExpectedException
 import java.util.Optional
 
 class StartOauthAuthorizeFlowServiceTest :
@@ -82,6 +82,8 @@ class StartOauthAuthorizeFlowServiceTest :
 
         beforeEach {
             every { mockJwtEnvironment.datagsmApplicationId } returns "datagsm"
+            every { mockOauthEnvironment.frontendUrl } returns "http://localhost:3000"
+            every { mockOauthEnvironment.authorizeStateExpirationMs } returns 600000L
         }
 
         describe("StartOauthAuthorizeFlowService 클래스의") {
@@ -320,7 +322,7 @@ class StartOauthAuthorizeFlowServiceTest :
                         every { mockClientJpaRepository.findById(testClientId) } returns Optional.of(customOnlyClient)
                     }
 
-                    it("OAuthException.InvalidScope가 발생해야 한다") {
+                    it("redirect_uri로 invalid_scope 오류가 전달되어야 한다") {
                         val reqDto =
                             OauthAuthorizeReqDto(
                                 client_id = testClientId,
@@ -329,9 +331,10 @@ class StartOauthAuthorizeFlowServiceTest :
                                 scope = "openid",
                             )
 
-                        shouldThrow<OAuthException.InvalidScope> {
-                            startOauthAuthorizeFlowService.execute(reqDto, null)
-                        }
+                        val response = startOauthAuthorizeFlowService.execute(reqDto, null)
+
+                        response.statusCode shouldBe HttpStatus.FOUND
+                        response.headers.location?.toString() shouldBe "$testRedirectUri?error=invalid_scope"
                     }
                 }
 
@@ -417,7 +420,7 @@ class StartOauthAuthorizeFlowServiceTest :
                         every { mockClientJpaRepository.findById(testClientId) } returns Optional.of(noDefaultScopeClient)
                     }
 
-                    it("OAuthException.InvalidScope가 발생해야 한다") {
+                    it("redirect_uri로 invalid_scope 오류가 전달되어야 한다") {
                         val reqDto =
                             OauthAuthorizeReqDto(
                                 client_id = testClientId,
@@ -425,9 +428,10 @@ class StartOauthAuthorizeFlowServiceTest :
                                 response_type = "code",
                             )
 
-                        shouldThrow<OAuthException.InvalidScope> {
-                            startOauthAuthorizeFlowService.execute(reqDto, null)
-                        }
+                        val response = startOauthAuthorizeFlowService.execute(reqDto, null)
+
+                        response.statusCode shouldBe HttpStatus.FOUND
+                        response.headers.location?.toString() shouldBe "$testRedirectUri?error=invalid_scope"
                     }
                 }
 
@@ -495,43 +499,139 @@ class StartOauthAuthorizeFlowServiceTest :
                         every { mockClientJpaRepository.findById(testClientId) } returns Optional.of(mockClient)
                     }
 
-                    it("InvalidScope 예외가 발생하고 Redis에 저장되지 않아야 한다") {
+                    it("redirect_uri로 invalid_scope 오류와 state가 전달되고 Redis에 저장되지 않아야 한다") {
                         val reqDto =
                             OauthAuthorizeReqDto(
                                 client_id = testClientId,
                                 redirect_uri = testRedirectUri,
                                 response_type = "code",
+                                state = "random-state",
                                 scope = "admin:write",
                             )
-                        val exception =
-                            shouldThrow<OAuthException.InvalidScope> {
-                                startOauthAuthorizeFlowService.execute(reqDto, null)
-                            }
 
-                        exception.error shouldBe "invalid_scope"
+                        val response = startOauthAuthorizeFlowService.execute(reqDto, null)
+
+                        response.statusCode shouldBe HttpStatus.FOUND
+                        response.headers.location?.toString() shouldBe "$testRedirectUri?error=invalid_scope&state=random-state"
 
                         verify(exactly = 0) { mockOauthAuthorizeStateRedisRepository.save(any()) }
                     }
                 }
 
                 context("response_type이 code가 아닐 때") {
-                    it("InvalidRequest 예외가 발생해야 한다") {
+                    beforeEach {
+                        every { mockClientJpaRepository.findById(testClientId) } returns Optional.of(mockClient)
+                    }
+
+                    it("redirect_uri로 unsupported_response_type 오류와 state가 전달되어야 한다") {
                         val reqDto =
                             OauthAuthorizeReqDto(
                                 client_id = testClientId,
                                 redirect_uri = testRedirectUri,
                                 response_type = "token",
-                                state = null,
+                                state = "random-state",
                                 code_challenge = null,
                                 code_challenge_method = null,
                             )
-                        val exception =
-                            shouldThrow<OAuthException.InvalidRequest> {
-                                startOauthAuthorizeFlowService.execute(reqDto, null)
-                            }
 
-                        exception.error shouldBe "invalid_request"
-                        exception.errorDescription shouldBe "response_type은 'code'여야 합니다."
+                        val response = startOauthAuthorizeFlowService.execute(reqDto, null)
+
+                        response.statusCode shouldBe HttpStatus.FOUND
+                        response.headers.location?.toString() shouldBe
+                            "$testRedirectUri?error=unsupported_response_type&state=random-state"
+                    }
+                }
+
+                context("이미 쿼리가 있는 redirect_uri로 오류를 전달할 때") {
+                    val redirectUriWithQuery = "https://example.com/callback?app=1"
+
+                    beforeEach {
+                        every { mockClientJpaRepository.findById(testClientId) } returns
+                            Optional.of(
+                                ClientJpaEntity().apply {
+                                    id = testClientId
+                                    secret = "encodedSecret"
+                                    redirectUrls = setOf(redirectUriWithQuery)
+                                    scopes.addAll(setOf("datagsm:account_read", "datagsm:student_read"))
+                                    clientName = "Test Client"
+                                    serviceName = "Test Service"
+                                },
+                            )
+                    }
+
+                    it("기존 쿼리 뒤에 '&'로 error와 state를 이어 붙여야 한다") {
+                        val reqDto =
+                            OauthAuthorizeReqDto(
+                                client_id = testClientId,
+                                redirect_uri = redirectUriWithQuery,
+                                response_type = "token",
+                                state = "random-state",
+                            )
+
+                        val response = startOauthAuthorizeFlowService.execute(reqDto, null)
+
+                        response.headers.location?.toString() shouldBe
+                            "$redirectUriWithQuery&error=unsupported_response_type&state=random-state"
+                    }
+                }
+
+                context("response_type이 code가 아니고 client_id도 존재하지 않을 때") {
+                    beforeEach {
+                        every { mockClientJpaRepository.findById("invalid-client") } returns Optional.empty()
+                    }
+
+                    it("redirect_uri를 믿을 수 없으므로 프런트 오류 화면으로 이동해야 한다") {
+                        val reqDto =
+                            OauthAuthorizeReqDto(
+                                client_id = "invalid-client",
+                                redirect_uri = testRedirectUri,
+                                response_type = "token",
+                            )
+
+                        val response = startOauthAuthorizeFlowService.execute(reqDto, null)
+
+                        response.headers.location?.toString() shouldBe
+                            "http://localhost:3000/oauth/error?error=invalid_client&client_id=invalid-client"
+                    }
+                }
+
+                context("client_id가 없거나 비어 있을 때") {
+                    it("프런트 오류 화면으로 invalid_request가 전달되고 클라이언트를 조회하지 않아야 한다") {
+                        listOf(null, "", "   ").forEach { clientId ->
+                            val reqDto =
+                                OauthAuthorizeReqDto(
+                                    client_id = clientId,
+                                    redirect_uri = testRedirectUri,
+                                    response_type = "code",
+                                )
+
+                            val response = startOauthAuthorizeFlowService.execute(reqDto, null)
+
+                            response.statusCode shouldBe HttpStatus.FOUND
+                            response.headers.location?.toString() shouldBe "http://localhost:3000/oauth/error?error=invalid_request"
+                        }
+
+                        verify(exactly = 0) { mockClientJpaRepository.findById(any()) }
+                    }
+                }
+
+                context("redirect_uri가 없거나 비어 있을 때") {
+                    it("프런트 오류 화면으로 invalid_request가 전달되고 클라이언트를 조회하지 않아야 한다") {
+                        listOf(null, "", "   ").forEach { redirectUri ->
+                            val reqDto =
+                                OauthAuthorizeReqDto(
+                                    client_id = testClientId,
+                                    redirect_uri = redirectUri,
+                                    response_type = "code",
+                                )
+
+                            val response = startOauthAuthorizeFlowService.execute(reqDto, null)
+
+                            response.statusCode shouldBe HttpStatus.FOUND
+                            response.headers.location?.toString() shouldBe "http://localhost:3000/oauth/error?error=invalid_request"
+                        }
+
+                        verify(exactly = 0) { mockClientJpaRepository.findById(any()) }
                     }
                 }
 
@@ -540,25 +640,46 @@ class StartOauthAuthorizeFlowServiceTest :
                         every { mockClientJpaRepository.findById("invalid-client") } returns Optional.empty()
                     }
 
-                    it("InvalidClient 예외가 발생해야 한다") {
+                    it("프런트 오류 화면으로 invalid_client와 요청한 client_id가 전달되어야 한다") {
                         val reqDto =
                             OauthAuthorizeReqDto(
                                 client_id = "invalid-client",
                                 redirect_uri = testRedirectUri,
                                 response_type = "code",
-                                state = null,
+                                state = "random-state",
                                 code_challenge = null,
                                 code_challenge_method = null,
                             )
-                        val exception =
-                            shouldThrow<OAuthException.InvalidClient> {
-                                startOauthAuthorizeFlowService.execute(reqDto, null)
-                            }
 
-                        exception.error shouldBe "invalid_client"
-                        exception.errorDescription shouldBe "존재하지 않는 클라이언트입니다."
+                        val response = startOauthAuthorizeFlowService.execute(reqDto, null)
+
+                        response.statusCode shouldBe HttpStatus.FOUND
+                        response.headers.location?.toString() shouldBe
+                            "http://localhost:3000/oauth/error?error=invalid_client&client_id=invalid-client"
 
                         verify(exactly = 0) { mockOauthAuthorizeStateRedisRepository.save(any()) }
+                    }
+                }
+
+                context("존재하지 않는 client_id에 URL 특수문자가 포함되어 있을 때") {
+                    val maliciousClientId = "a&error=x <b>"
+
+                    beforeEach {
+                        every { mockClientJpaRepository.findById(maliciousClientId) } returns Optional.empty()
+                    }
+
+                    it("client_id가 인코딩되어 다른 쿼리 파라미터를 만들지 못해야 한다") {
+                        val reqDto =
+                            OauthAuthorizeReqDto(
+                                client_id = maliciousClientId,
+                                redirect_uri = testRedirectUri,
+                                response_type = "code",
+                            )
+
+                        val response = startOauthAuthorizeFlowService.execute(reqDto, null)
+
+                        response.headers.location?.toString() shouldBe
+                            "http://localhost:3000/oauth/error?error=invalid_client&client_id=a%26error%3Dx+%3Cb%3E"
                     }
                 }
 
@@ -567,22 +688,21 @@ class StartOauthAuthorizeFlowServiceTest :
                         every { mockClientJpaRepository.findById(testClientId) } returns Optional.of(mockClient)
                     }
 
-                    it("InvalidRequest 예외가 발생해야 한다") {
+                    it("redirect_uri로 보내지 않고 프런트 오류 화면으로 invalid_request가 전달되어야 한다") {
                         val reqDto =
                             OauthAuthorizeReqDto(
                                 client_id = testClientId,
                                 redirect_uri = "https://malicious.com/callback",
                                 response_type = "code",
-                                state = null,
+                                state = "random-state",
                                 code_challenge = null,
                                 code_challenge_method = null,
                             )
-                        val exception =
-                            shouldThrow<OAuthException.InvalidRequest> {
-                                startOauthAuthorizeFlowService.execute(reqDto, null)
-                            }
 
-                        exception.errorDescription shouldBe "등록되지 않은 redirect_uri입니다."
+                        val response = startOauthAuthorizeFlowService.execute(reqDto, null)
+
+                        response.statusCode shouldBe HttpStatus.FOUND
+                        response.headers.location?.toString() shouldBe "http://localhost:3000/oauth/error?error=invalid_request"
 
                         verify(exactly = 0) { mockOauthAuthorizeStateRedisRepository.save(any()) }
                     }
@@ -593,22 +713,21 @@ class StartOauthAuthorizeFlowServiceTest :
                         every { mockClientJpaRepository.findById(testClientId) } returns Optional.of(mockClient)
                     }
 
-                    it("InvalidRequest 예외가 발생해야 한다") {
+                    it("redirect_uri로 invalid_request 오류와 인코딩된 state가 전달되고 Redis에 저장되지 않아야 한다") {
                         val reqDto =
                             OauthAuthorizeReqDto(
                                 client_id = testClientId,
                                 redirect_uri = testRedirectUri,
                                 response_type = "code",
-                                state = null,
+                                state = "a b&c",
                                 code_challenge = "challenge",
                                 code_challenge_method = "unsupported",
                             )
-                        val exception =
-                            shouldThrow<OAuthException.InvalidRequest> {
-                                startOauthAuthorizeFlowService.execute(reqDto, null)
-                            }
 
-                        exception.errorDescription shouldBe "지원하지 않는 code_challenge_method입니다."
+                        val response = startOauthAuthorizeFlowService.execute(reqDto, null)
+
+                        response.statusCode shouldBe HttpStatus.FOUND
+                        response.headers.location?.toString() shouldBe "$testRedirectUri?error=invalid_request&state=a+b%26c"
 
                         verify(exactly = 0) { mockOauthAuthorizeStateRedisRepository.save(any()) }
                     }
@@ -662,6 +781,37 @@ class StartOauthAuthorizeFlowServiceTest :
                             response.headers.location?.toString() shouldBe issuedRedirectUrl
 
                             verify(exactly = 0) { mockOauthAuthorizeStateRedisRepository.save(any()) }
+                        }
+                    }
+
+                    context("인가 코드 발급 요청 한도를 초과했을 때") {
+                        beforeEach {
+                            every {
+                                mockIssueAuthorizationCodeService.execute(any(), any(), any(), any(), any(), any(), any())
+                            } throws ExpectedException("요청 한도를 초과했습니다.", HttpStatus.TOO_MANY_REQUESTS)
+                        }
+
+                        it("redirect_uri로 temporarily_unavailable 오류와 state가 전달되어야 한다") {
+                            val response =
+                                startOauthAuthorizeFlowService.execute(ssoReqDto.copy(state = "random-state"), testSessionId)
+
+                            response.statusCode shouldBe HttpStatus.FOUND
+                            response.headers.location?.toString() shouldBe
+                                "$testRedirectUri?error=temporarily_unavailable&state=random-state"
+                        }
+                    }
+
+                    context("인가 코드 발급 중 한도 초과가 아닌 예외가 발생했을 때") {
+                        beforeEach {
+                            every {
+                                mockIssueAuthorizationCodeService.execute(any(), any(), any(), any(), any(), any(), any())
+                            } throws ExpectedException("서버 오류가 발생했습니다.", HttpStatus.INTERNAL_SERVER_ERROR)
+                        }
+
+                        it("redirect_uri로 보내지 않고 예외를 그대로 던져야 한다") {
+                            shouldThrow<ExpectedException> {
+                                startOauthAuthorizeFlowService.execute(ssoReqDto, testSessionId)
+                            }
                         }
                     }
 

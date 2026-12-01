@@ -15,6 +15,9 @@ import team.themoment.datagsm.common.global.data.OauthEnvironment
 import team.themoment.datagsm.common.global.security.util.IdpSessionCookieFactory
 import team.themoment.datagsm.common.global.security.util.OpaqueTokenHashUtil
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.CompleteIdpSessionHandoffService
+import team.themoment.datagsm.oauth.authorization.global.util.OauthAuthorizeErrorRedirect
+import team.themoment.datagsm.oauth.authorization.global.util.OauthRedirectUri
+import team.themoment.sdk.logging.logger.logger
 import java.net.URI
 
 @Service
@@ -28,6 +31,7 @@ class CompleteIdpSessionHandoffServiceImpl(
         private const val SEC_FETCH_MODE_NAVIGATE = "navigate"
         private val ALLOWED_SEC_FETCH_SITES = setOf("same-origin", "same-site", "cross-site", "none")
         private const val INVALID_TICKET_MESSAGE = "인증 티켓이 유효하지 않거나 만료되었습니다. 다시 시도해주세요."
+        private const val SESSION_EXPIRED = "session_expired"
 
         // User-Agent는 클라이언트가 임의로 채우는 값이라 길이를 제한한다.
         private const val MAX_USER_AGENT_LENGTH = 255
@@ -35,6 +39,21 @@ class CompleteIdpSessionHandoffServiceImpl(
 
     @Transactional(readOnly = true)
     override fun execute(
+        ticket: String,
+        verifier: String?,
+        secFetchSite: String?,
+        secFetchMode: String?,
+        userAgent: String?,
+    ): ResponseEntity<Void> =
+        try {
+            handoff(ticket, verifier, secFetchSite, secFetchMode, userAgent)
+        } catch (ex: OAuthException) {
+            // 대부분 로그인 직후 새로고침이나 뒤로 가기라서, 프런트가 "다시 로그인"을 안내할 수 있게 한 코드로 보낸다.
+            logger().warn("Rejected IdP session handoff with description {}", ex.errorDescription)
+            OauthAuthorizeErrorRedirect.toErrorPage(oauthEnvironment.frontendUrl, SESSION_EXPIRED)
+        }
+
+    private fun handoff(
         ticket: String,
         verifier: String?,
         secFetchSite: String?,
@@ -123,7 +142,7 @@ class CompleteIdpSessionHandoffServiceImpl(
                 .orElseGet { null }
                 ?: throw discardHandoff(handoff, INVALID_TICKET_MESSAGE)
 
-        if (client.redirectUrls.none { matchesRegisteredRedirectUri(handoff.redirectUrl, it) }) {
+        if (client.redirectUrls.none { OauthRedirectUri.matchesRegistered(handoff.redirectUrl, it) }) {
             throw discardHandoff(handoff, "등록되지 않은 redirect_uri입니다.")
         }
     }
@@ -135,17 +154,5 @@ class CompleteIdpSessionHandoffServiceImpl(
         idpSessionHandoffRedisRepository.deleteById(handoff.ticket)
         idpSessionRedisRepository.deleteById(handoff.sessionId)
         return OAuthException.InvalidRequest(message)
-    }
-
-    // 발급 시 buildRedirectUrl이 등록 URI 뒤에 '?' 또는 '&'로 code/state를 이어 붙인다.
-    // 등록 URI로 시작하고, 이어지는 문자가 그 구분자인 경우에만 일치로 본다.
-    // 접두사만 비교하면 https://example.com.attacker.io 같은 도메인 위조가 통과한다.
-    private fun matchesRegisteredRedirectUri(
-        redirectUrl: String,
-        candidate: String,
-    ): Boolean {
-        if (!redirectUrl.startsWith(candidate)) return false
-        val remainder = redirectUrl.substring(candidate.length)
-        return remainder.isEmpty() || remainder[0] == '?' || remainder[0] == '&'
     }
 }

@@ -19,6 +19,8 @@ import team.themoment.datagsm.oauth.authorization.domain.oauth.component.IdpSess
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.IssueAuthorizationCodeService
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.StartOauthAuthorizeFlowService
 import team.themoment.datagsm.oauth.authorization.global.data.OauthJwtProvisionEnvironment
+import team.themoment.datagsm.oauth.authorization.global.util.OauthAuthorizeErrorRedirect
+import team.themoment.sdk.exception.ExpectedException
 import team.themoment.sdk.logging.logger.logger
 import java.net.URI
 import java.util.UUID
@@ -36,6 +38,9 @@ class StartOauthAuthorizeFlowServiceImpl(
     companion object {
         private const val LOGIN_PATH = "/oauth/authorize"
         private const val CONSENT_PATH = "/oauth/consent"
+        private const val INVALID_REQUEST = "invalid_request"
+        private const val INVALID_CLIENT = "invalid_client"
+        private const val TEMPORARILY_UNAVAILABLE = "temporarily_unavailable"
         private val OPT_IN_SCOPE_NAMES = setOf(OAuthScope.CLUB_READ, OAuthScope.PROJECT_READ)
     }
 
@@ -44,24 +49,45 @@ class StartOauthAuthorizeFlowServiceImpl(
         reqDto: OauthAuthorizeReqDto,
         sessionId: String?,
     ): ResponseEntity<Void> {
-        val clientId = reqDto.client_id ?: throw OAuthException.InvalidRequest("client_id는 필수입니다.")
-        val redirectUri = reqDto.redirect_uri ?: throw OAuthException.InvalidRequest("redirect_uri는 필수입니다.")
-        val responseType = reqDto.response_type
+        val clientId =
+            reqDto.client_id?.takeIf { it.isNotBlank() }
+                ?: return redirectToErrorPage(INVALID_REQUEST, "client_id는 필수입니다.")
+        val redirectUri =
+            reqDto.redirect_uri?.takeIf { it.isNotBlank() }
+                ?: return redirectToErrorPage(INVALID_REQUEST, "redirect_uri는 필수입니다.")
+
+        val client =
+            clientJpaRepository.findById(clientId).orElse(null)
+                ?: return redirectToErrorPage(INVALID_CLIENT, "존재하지 않는 클라이언트입니다.", clientId)
+
+        if (!client.redirectUrls.contains(redirectUri)) {
+            return redirectToErrorPage(INVALID_REQUEST, "등록되지 않은 redirect_uri입니다.")
+        }
+
+        // 여기부터는 redirect_uri가 검증되었으므로 RFC 6749 4.1.2.1에 따라 오류를 클라이언트에 돌려준다.
+        return try {
+            authorize(reqDto, sessionId, clientId, client.scopes, redirectUri)
+        } catch (ex: OAuthException) {
+            redirectToClient(ex.error, ex.errorDescription, redirectUri, reqDto.state)
+        } catch (ex: ExpectedException) {
+            if (ex.statusCode != HttpStatus.TOO_MANY_REQUESTS) throw ex
+            redirectToClient(TEMPORARILY_UNAVAILABLE, ex.message, redirectUri, reqDto.state)
+        }
+    }
+
+    private fun authorize(
+        reqDto: OauthAuthorizeReqDto,
+        sessionId: String?,
+        clientId: String,
+        clientScopes: Set<String>,
+        redirectUri: String,
+    ): ResponseEntity<Void> {
         val state = reqDto.state
         val codeChallenge = reqDto.code_challenge
         val codeChallengeMethod = reqDto.code_challenge_method
 
-        if (responseType != "code") {
-            throw OAuthException.InvalidRequest("response_type은 'code'여야 합니다.")
-        }
-
-        val client =
-            clientJpaRepository
-                .findById(clientId)
-                .orElseThrow { OAuthException.InvalidClient("존재하지 않는 클라이언트입니다.") }
-
-        if (!client.redirectUrls.contains(redirectUri)) {
-            throw OAuthException.InvalidRequest("등록되지 않은 redirect_uri입니다.")
+        if (reqDto.response_type != "code") {
+            throw OAuthException.UnsupportedResponseType("response_type은 'code'여야 합니다.")
         }
 
         if (codeChallenge != null) {
@@ -79,7 +105,7 @@ class StartOauthAuthorizeFlowServiceImpl(
                 ?.split(" ")
                 ?.filter { it.isNotBlank() }
                 ?.toSet()
-        val resolvedScopes = resolveScopes(requestedScopes, client.scopes)
+        val resolvedScopes = resolveScopes(requestedScopes, clientScopes)
 
         val ssoAccount = idpSessionResolver.resolveEligibleAccount(sessionId)
         if (ssoAccount != null && hasConsentFor(ssoAccount, clientId, resolvedScopes)) {
@@ -133,6 +159,25 @@ class StartOauthAuthorizeFlowServiceImpl(
             .status(HttpStatus.FOUND)
             .location(location)
             .build()
+    }
+
+    private fun redirectToErrorPage(
+        error: String,
+        description: String,
+        clientId: String? = null,
+    ): ResponseEntity<Void> {
+        logger().warn("Rejected OAuth authorize request to error page with code {} and description {}", error, description)
+        return OauthAuthorizeErrorRedirect.toErrorPage(oauthEnvironment.frontendUrl, error, clientId)
+    }
+
+    private fun redirectToClient(
+        error: String,
+        description: String?,
+        redirectUri: String,
+        state: String?,
+    ): ResponseEntity<Void> {
+        logger().warn("Rejected OAuth authorize request to client with code {} and description {}", error, description)
+        return OauthAuthorizeErrorRedirect.toClient(redirectUri, error, state)
     }
 
     // 요청된 scope가 이미 동의 기록에 전부 포함되어 있는지 확인한다.
