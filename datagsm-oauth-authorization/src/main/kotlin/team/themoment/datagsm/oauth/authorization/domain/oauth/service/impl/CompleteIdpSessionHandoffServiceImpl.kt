@@ -30,7 +30,6 @@ class CompleteIdpSessionHandoffServiceImpl(
     companion object {
         private const val SEC_FETCH_MODE_NAVIGATE = "navigate"
         private val ALLOWED_SEC_FETCH_SITES = setOf("same-origin", "same-site", "cross-site", "none")
-        private const val INVALID_TICKET_MESSAGE = "인증 티켓이 유효하지 않거나 만료되었습니다. 다시 시도해주세요."
         private const val SESSION_EXPIRED = "session_expired"
 
         // User-Agent는 클라이언트가 임의로 채우는 값이라 길이를 제한한다.
@@ -49,6 +48,7 @@ class CompleteIdpSessionHandoffServiceImpl(
             handoff(ticket, verifier, secFetchSite, secFetchMode, userAgent)
         } catch (ex: OAuthException) {
             // 대부분 로그인 직후 새로고침이나 뒤로 가기라서, 프런트가 "다시 로그인"을 안내할 수 있게 한 코드로 보낸다.
+            // 응답으로는 원인을 알 수 없으므로, 재사용 시도와 정상 만료를 구분할 수 있게 실패 지점마다 다른 사유를 남긴다.
             logger().warn("Rejected IdP session handoff with description {}", ex.errorDescription)
             OauthAuthorizeErrorRedirect.toErrorPage(oauthEnvironment.frontendUrl, SESSION_EXPIRED)
         }
@@ -64,7 +64,7 @@ class CompleteIdpSessionHandoffServiceImpl(
 
         val handoff =
             idpSessionHandoffRedisRepository.findByIdOrNull(ticket)
-                ?: throw OAuthException.InvalidRequest(INVALID_TICKET_MESSAGE)
+                ?: throw OAuthException.InvalidRequest("인증 티켓이 없거나 만료되었습니다.")
 
         // ticket과 verifier는 같은 URL로 전달되므로 verifier만으로 유출을 막지는 못한다.
         // 로그 등에서 티켓 일부만 새어나간 경우를 위한 보조 방어이며,
@@ -72,7 +72,7 @@ class CompleteIdpSessionHandoffServiceImpl(
         // 불일치해도 티켓을 삭제하지 않는다. 삭제하면 ticket만 아는 공격자가
         // 요청 한 번으로 정상 사용자의 로그인을 무효화할 수 있다.
         if (verifier == null || !OpaqueTokenHashUtil.matches(verifier, handoff.verifierHash)) {
-            throw OAuthException.InvalidRequest(INVALID_TICKET_MESSAGE)
+            throw OAuthException.InvalidRequest("verifier가 일치하지 않습니다.")
         }
 
         // 티켓을 소비하기 전에 목적지를 먼저 검증한다.
@@ -118,17 +118,17 @@ class CompleteIdpSessionHandoffServiceImpl(
     ) {
         if (secFetchSite == null && secFetchMode == null) {
             if (oauthEnvironment.idpSessionHandoffRequireFetchMetadata) {
-                throw OAuthException.InvalidRequest(INVALID_TICKET_MESSAGE)
+                throw OAuthException.InvalidRequest("Sec-Fetch 헤더가 없습니다.")
             }
             return
         }
 
         if (secFetchMode != null && secFetchMode != SEC_FETCH_MODE_NAVIGATE) {
-            throw OAuthException.InvalidRequest(INVALID_TICKET_MESSAGE)
+            throw OAuthException.InvalidRequest("최상위 탐색이 아닌 요청입니다.")
         }
 
         if (secFetchSite != null && secFetchSite !in ALLOWED_SEC_FETCH_SITES) {
-            throw OAuthException.InvalidRequest(INVALID_TICKET_MESSAGE)
+            throw OAuthException.InvalidRequest("허용되지 않은 Sec-Fetch-Site입니다.")
         }
     }
 
@@ -140,7 +140,7 @@ class CompleteIdpSessionHandoffServiceImpl(
             clientJpaRepository
                 .findById(handoff.clientId)
                 .orElseGet { null }
-                ?: throw discardHandoff(handoff, INVALID_TICKET_MESSAGE)
+                ?: throw discardHandoff(handoff, "존재하지 않는 클라이언트입니다.")
 
         if (client.redirectUrls.none { OauthRedirectUri.matchesRegistered(handoff.redirectUrl, it) }) {
             throw discardHandoff(handoff, "등록되지 않은 redirect_uri입니다.")
