@@ -42,6 +42,10 @@ class StartOauthAuthorizeFlowServiceImpl(
         private const val INVALID_CLIENT = "invalid_client"
         private const val TEMPORARILY_UNAVAILABLE = "temporarily_unavailable"
         private val OPT_IN_SCOPE_NAMES = setOf(OAuthScope.CLUB_READ, OAuthScope.PROJECT_READ)
+
+        // 오류 화면은 우리 도메인이라, 발급한 적 없는 형식의 문자열이 공지처럼 표시되지 않도록 발급 형식(UUID)일 때만 돌려준다.
+        private val ISSUED_CLIENT_ID_FORMAT =
+            Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
     }
 
     @Transactional(readOnly = true)
@@ -58,7 +62,11 @@ class StartOauthAuthorizeFlowServiceImpl(
 
         val client =
             clientJpaRepository.findById(clientId).orElse(null)
-                ?: return redirectToErrorPage(INVALID_CLIENT, "존재하지 않는 클라이언트입니다.", clientId)
+                ?: return redirectToErrorPage(
+                    INVALID_CLIENT,
+                    "존재하지 않는 클라이언트입니다.",
+                    clientId.takeIf { ISSUED_CLIENT_ID_FORMAT.matches(it) },
+                )
 
         if (!client.redirectUrls.contains(redirectUri)) {
             return redirectToErrorPage(INVALID_REQUEST, "등록되지 않은 redirect_uri입니다.")

@@ -590,8 +590,7 @@ class StartOauthAuthorizeFlowServiceTest :
 
                         val response = startOauthAuthorizeFlowService.execute(reqDto, null)
 
-                        response.headers.location?.toString() shouldBe
-                            "http://localhost:3000/oauth/error?error=invalid_client&client_id=invalid-client"
+                        response.headers.location?.toString() shouldBe "http://localhost:3000/oauth/error?error=invalid_client"
                     }
                 }
 
@@ -635,15 +634,17 @@ class StartOauthAuthorizeFlowServiceTest :
                     }
                 }
 
-                context("존재하지 않는 client_id가 주어졌을 때") {
+                context("발급 형식(UUID)이지만 존재하지 않는 client_id가 주어졌을 때") {
+                    val unknownClientId = "0f8fad5b-d9cb-469f-a165-70867728950e"
+
                     beforeEach {
-                        every { mockClientJpaRepository.findById("invalid-client") } returns Optional.empty()
+                        every { mockClientJpaRepository.findById(unknownClientId) } returns Optional.empty()
                     }
 
                     it("프런트 오류 화면으로 invalid_client와 요청한 client_id가 전달되어야 한다") {
                         val reqDto =
                             OauthAuthorizeReqDto(
-                                client_id = "invalid-client",
+                                client_id = unknownClientId,
                                 redirect_uri = testRedirectUri,
                                 response_type = "code",
                                 state = "random-state",
@@ -655,20 +656,20 @@ class StartOauthAuthorizeFlowServiceTest :
 
                         response.statusCode shouldBe HttpStatus.FOUND
                         response.headers.location?.toString() shouldBe
-                            "http://localhost:3000/oauth/error?error=invalid_client&client_id=invalid-client"
+                            "http://localhost:3000/oauth/error?error=invalid_client&client_id=$unknownClientId"
 
                         verify(exactly = 0) { mockOauthAuthorizeStateRedisRepository.save(any()) }
                     }
                 }
 
-                context("존재하지 않는 client_id에 URL 특수문자가 포함되어 있을 때") {
-                    val maliciousClientId = "a&error=x <b>"
+                context("존재하지 않는 client_id가 발급 형식(UUID)이 아닐 때") {
+                    val maliciousClientId = "공식 안내: 계정이 정지되었습니다 &error=x <b>"
 
                     beforeEach {
                         every { mockClientJpaRepository.findById(maliciousClientId) } returns Optional.empty()
                     }
 
-                    it("client_id가 인코딩되어 다른 쿼리 파라미터를 만들지 못해야 한다") {
+                    it("임의 문구가 오류 화면에 표시되지 않도록 client_id를 붙이지 않아야 한다") {
                         val reqDto =
                             OauthAuthorizeReqDto(
                                 client_id = maliciousClientId,
@@ -678,8 +679,7 @@ class StartOauthAuthorizeFlowServiceTest :
 
                         val response = startOauthAuthorizeFlowService.execute(reqDto, null)
 
-                        response.headers.location?.toString() shouldBe
-                            "http://localhost:3000/oauth/error?error=invalid_client&client_id=a%26error%3Dx+%3Cb%3E"
+                        response.headers.location?.toString() shouldBe "http://localhost:3000/oauth/error?error=invalid_client"
                     }
                 }
 

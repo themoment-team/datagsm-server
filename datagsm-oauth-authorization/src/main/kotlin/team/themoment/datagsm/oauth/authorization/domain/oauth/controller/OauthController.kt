@@ -83,7 +83,7 @@ class OauthController(
                 responseCode = "302",
                 description =
                     "로그인·동의 화면, 클라이언트 콜백 또는 오류 이동. " +
-                        "프론트엔드 오류 화면: invalid_client(client_id 함께 전달), invalid_request. " +
+                        "프론트엔드 오류 화면: invalid_client(발급 형식의 client_id일 때만 함께 전달), invalid_request. " +
                         "클라이언트 콜백 오류: unsupported_response_type, invalid_request, invalid_scope, temporarily_unavailable",
                 headers = [Header(name = "Location", description = "세션·동의 여부와 오류 종류에 따라 결정된 이동 주소", schema = Schema(type = "string"))],
                 content = [Content()],
