@@ -139,6 +139,10 @@ class CreateHarnessConfigPullRequestServiceImpl(
                         "이 PR은 `$baseBranch`로 향하므로 기본 브랜치에 반영된 뒤부터 적용됩니다.",
                 )
             }
+            if (target.configSource != null) {
+                appendLine()
+                appendLine("> 설정 파일을 화면에서 다시 생성했으므로 기존 파일의 주석과 키 순서는 유지되지 않습니다.")
+            }
             appendLine()
             appendLine("```yaml")
             appendLine(change.content.trimEnd())

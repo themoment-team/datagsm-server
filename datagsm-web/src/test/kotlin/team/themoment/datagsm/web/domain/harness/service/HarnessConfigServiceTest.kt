@@ -87,7 +87,8 @@ class HarnessConfigServiceTest :
         fun target(
             branch: String,
             config: HarnessSyncConfig = HarnessSyncConfig(),
-        ) = HarnessTargetConfig(branch = branch, headSha = "$branch-sha", configSource = null, config = config)
+            configSource: String? = null,
+        ) = HarnessTargetConfig(branch = branch, headSha = "$branch-sha", configSource = configSource, config = config)
 
         lateinit var mockAccessor: HarnessGithubAccessor
         lateinit var mockGithubApiClient: GithubApiClient
@@ -239,6 +240,22 @@ class HarnessConfigServiceTest :
                         service.execute("acme", "api", disableRequest.copy(baseBranch = null))
 
                         body.captured shouldNotContain "기본 브랜치에 반영된 뒤"
+                        body.captured shouldNotContain "주석과 키 순서"
+                    }
+                }
+
+                context("대상 브랜치에 기존 설정 파일이 있으면") {
+                    it("주석과 키 순서가 유지되지 않는다는 안내를 넣어야 한다") {
+                        val body = slot<String>()
+                        every { mockAccessor.loadTargetConfig(any(), "develop") } returns
+                            target("develop", configSource = "# 설명\nenabled: true\n")
+                        every {
+                            mockGithubApiClient.createPullRequest(any(), any(), any(), any(), "develop", any(), capture(body))
+                        } answers { pullRequest(13, arg(3), state = "open") }
+
+                        service.execute("acme", "api", disableRequest)
+
+                        body.captured shouldContain "기존 파일의 주석과 키 순서는 유지되지 않습니다."
                     }
                 }
 
