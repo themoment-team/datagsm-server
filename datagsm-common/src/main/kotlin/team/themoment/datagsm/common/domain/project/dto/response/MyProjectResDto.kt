@@ -51,4 +51,6 @@ data class MyProjectResDto(
     val repositories: List<String>,
     @field:Schema(description = "프로젝트 기술 스택 목록")
     val techStacks: List<String>,
+    @field:Schema(description = "조회한 학생의 삭제 신청 권한 보유 여부")
+    val hasDeletionRequestPermission: Boolean,
 )

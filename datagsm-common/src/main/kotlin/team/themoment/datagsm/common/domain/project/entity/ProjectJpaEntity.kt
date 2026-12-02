@@ -60,6 +60,9 @@ class ProjectJpaEntity {
     @field:JoinColumn(name = "applied_by_id", nullable = true, referencedColumnName = "id")
     var appliedBy: StudentJpaEntity? = null
 
+    @field:Column(name = "delegated_deletion_requester_id")
+    var delegatedDeletionRequesterId: Long? = null
+
     @field:ManyToMany
     @field:JoinTable(
         name = "tb_project_participant",
@@ -83,4 +86,7 @@ class ProjectJpaEntity {
     @field:CollectionTable(name = "tb_project_tech_stack", joinColumns = [JoinColumn(name = "project_id")])
     @field:Column(name = "tech_stack_name", nullable = false, length = 50)
     var techStacks: MutableSet<String> = mutableSetOf()
+
+    val deletionRequestHolderId: Long?
+        get() = delegatedDeletionRequesterId?.takeIf { id -> participants.any { it.id == id } } ?: appliedBy?.id
 }
