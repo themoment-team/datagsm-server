@@ -39,6 +39,9 @@ spring:
     discord:
       webhook:
         url: ${DISCORD_EMERGENCY_ALERT_CHANNEL_WEBHOOK}
+        request-url: ${DISCORD_REQUEST_ALERT_CHANNEL_WEBHOOK:}
+        admin-base-url: ${DISCORD_ADMIN_REVIEW_BASE_URL:}
+        project-deletion-review-url: ${DISCORD_PROJECT_DELETION_REVIEW_URL:}
   security:
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS}

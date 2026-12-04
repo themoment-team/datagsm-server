@@ -1,5 +1,6 @@
 package team.themoment.datagsm.web.domain.project.service.impl
 
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -11,6 +12,7 @@ import team.themoment.datagsm.common.domain.project.entity.constant.ProjectReque
 import team.themoment.datagsm.common.domain.project.repository.ProjectEditRequestJpaRepository
 import team.themoment.datagsm.common.domain.project.repository.ProjectJpaRepository
 import team.themoment.datagsm.common.domain.student.entity.StudentJpaEntity
+import team.themoment.datagsm.common.global.common.discord.request.AdminReviewRequested
 import team.themoment.datagsm.web.domain.project.mapper.ProjectApplicationAssembler
 import team.themoment.datagsm.web.domain.project.mapper.ProjectEditRequestMapper
 import team.themoment.datagsm.web.domain.project.service.ApplyProjectModificationService
@@ -25,6 +27,7 @@ class ApplyProjectModificationServiceImpl(
     private val projectApplicationAssembler: ProjectApplicationAssembler,
     private val projectEditRequestMapper: ProjectEditRequestMapper,
     private val currentUserProvider: CurrentUserProvider,
+    private val eventPublisher: ApplicationEventPublisher,
 ) : ApplyProjectModificationService {
     @Transactional
     override fun execute(
@@ -55,7 +58,17 @@ class ApplyProjectModificationServiceImpl(
         projectApplicationAssembler.applyTo(request, reqDto)
 
         val savedRequest = projectEditRequestJpaRepository.save(request)
-        return projectEditRequestMapper.toResDto(savedRequest)
+        val response = projectEditRequestMapper.toResDto(savedRequest)
+        eventPublisher.publishEvent(
+            AdminReviewRequested.Project(
+                type = AdminReviewRequested.Project.Type.MODIFICATION,
+                requesterName = response.requestedBy.name,
+                projectName = response.name,
+                deploymentUrl = response.deploymentUrl,
+                repositories = response.repositories,
+            ),
+        )
+        return response
     }
 
     /** 참여자는 최초 신청자와 동일한 소유 권한을 가진다 */

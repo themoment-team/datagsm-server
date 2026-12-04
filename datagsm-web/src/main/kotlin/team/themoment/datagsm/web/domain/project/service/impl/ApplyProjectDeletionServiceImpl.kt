@@ -1,5 +1,6 @@
 package team.themoment.datagsm.web.domain.project.service.impl
 
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -7,6 +8,7 @@ import team.themoment.datagsm.common.domain.project.dto.response.ProjectDeletion
 import team.themoment.datagsm.common.domain.project.entity.ProjectDeletionRequestJpaEntity
 import team.themoment.datagsm.common.domain.project.repository.ProjectDeletionRequestJpaRepository
 import team.themoment.datagsm.common.domain.project.repository.ProjectJpaRepository
+import team.themoment.datagsm.common.global.common.discord.request.AdminReviewRequested
 import team.themoment.datagsm.web.domain.project.mapper.toResDto
 import team.themoment.datagsm.web.domain.project.service.ApplyProjectDeletionService
 import team.themoment.datagsm.web.global.security.provider.CurrentUserProvider
@@ -17,10 +19,12 @@ class ApplyProjectDeletionServiceImpl(
     private val projectJpaRepository: ProjectJpaRepository,
     private val projectDeletionRequestJpaRepository: ProjectDeletionRequestJpaRepository,
     private val currentUserProvider: CurrentUserProvider,
+    private val eventPublisher: ApplicationEventPublisher,
 ) : ApplyProjectDeletionService {
     @Transactional
     override fun execute(projectId: Long): ProjectDeletionRequestResDto {
-        val studentId = requireNotNull(currentUserProvider.getCurrentStudent().id)
+        val student = currentUserProvider.getCurrentStudent()
+        val studentId = requireNotNull(student.id)
         val project =
             projectJpaRepository.findByIdForUpdate(projectId)
                 ?: throw ExpectedException("프로젝트를 찾을 수 없습니다.", HttpStatus.NOT_FOUND)
@@ -33,6 +37,16 @@ class ApplyProjectDeletionServiceImpl(
         }
 
         val request = ProjectDeletionRequestJpaEntity(projectId, project.name, studentId)
-        return projectDeletionRequestJpaRepository.save(request).toResDto()
+        val response = projectDeletionRequestJpaRepository.save(request).toResDto()
+        eventPublisher.publishEvent(
+            AdminReviewRequested.Project(
+                type = AdminReviewRequested.Project.Type.DELETION,
+                requesterName = student.name,
+                projectName = project.name,
+                deploymentUrl = project.deploymentUrl,
+                repositories = project.repositories.toList(),
+            ),
+        )
+        return response
     }
 }
