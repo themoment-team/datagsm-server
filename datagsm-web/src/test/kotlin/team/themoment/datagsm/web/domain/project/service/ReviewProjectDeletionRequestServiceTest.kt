@@ -39,13 +39,13 @@ class ReviewProjectDeletionRequestServiceTest :
             describe("accept 메서드는") {
                 it("프로젝트를 삭제하고 신청에 승인 이력을 남긴다") {
                     // Given
-                    every { deleteProjectService.execute(1L) } just Runs
+                    every { deleteProjectService.execute(1L, 21L) } just Runs
 
                     // When
                     val result = service.accept(21L)
 
                     // Then
-                    verify(exactly = 1) { deleteProjectService.execute(1L) }
+                    verify(exactly = 1) { deleteProjectService.execute(1L, 21L) }
                     result.projectId shouldBe 1L
                     result.requestStatus shouldBe ProjectRequestStatus.ACCEPTED
                     result.processedAt.shouldNotBeNull()
@@ -55,7 +55,7 @@ class ReviewProjectDeletionRequestServiceTest :
 
                 it("삭제에 실패하면 대기 상태를 유지한다") {
                     // Given
-                    every { deleteProjectService.execute(1L) } throws
+                    every { deleteProjectService.execute(1L, 21L) } throws
                         ExpectedException("프로젝트를 찾을 수 없습니다.", HttpStatus.NOT_FOUND)
 
                     // When

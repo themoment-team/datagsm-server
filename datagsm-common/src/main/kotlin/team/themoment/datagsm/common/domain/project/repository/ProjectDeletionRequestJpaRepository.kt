@@ -13,6 +13,11 @@ import team.themoment.datagsm.common.domain.project.entity.constant.ProjectReque
 interface ProjectDeletionRequestJpaRepository : JpaRepository<ProjectDeletionRequestJpaEntity, Long> {
     fun existsByPendingProjectId(projectId: Long): Boolean
 
+    @Query("select request.id from ProjectDeletionRequestJpaEntity request where request.pendingProjectId = :projectId")
+    fun findPendingRequestId(
+        @Param("projectId") projectId: Long,
+    ): Long?
+
     fun findAllByRequestStatus(
         requestStatus: ProjectRequestStatus,
         pageable: Pageable,

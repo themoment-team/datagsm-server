@@ -135,15 +135,31 @@ class ApplyProjectDeletionServiceTest :
                     service.execute(1L).requestedById shouldBe 12L
                 }
 
-                it("권한 보유자가 참여자에서 빠지면 최초 등록자가 권한을 갖는다") {
+                it("양도받은 참여자가 제외된 후 다시 참여해도 최초 등록자가 권한을 유지한다") {
                     // Given
                     project.delegatedDeletionRequesterId = 12L
 
                     // When
-                    project.participants.clear()
+                    project.participants = mutableSetOf()
+                    project.participants = mutableSetOf(participant)
 
                     // Then
                     project.deletionRequestHolderId shouldBe 11L
+                    project.delegatedDeletionRequesterId shouldBe null
+                }
+
+                it("참여자 목록에 없는 최초 등록자에게 권한을 반환한다") {
+                    // Given
+                    project.delegatedDeletionRequesterId = 12L
+                    every { currentUserProvider.getCurrentStudent() } returns participant
+                    every { requestRepository.existsByPendingProjectId(1L) } returns false
+
+                    // When
+                    transferService.execute(1L, TransferProjectDeletionPermissionReqDto(11L))
+
+                    // Then
+                    project.deletionRequestHolderId shouldBe 11L
+                    project.delegatedDeletionRequesterId shouldBe null
                 }
 
                 it("양도 권한이 없는 참여자의 요청을 거부한다") {

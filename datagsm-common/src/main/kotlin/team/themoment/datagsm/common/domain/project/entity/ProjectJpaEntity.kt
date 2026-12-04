@@ -70,6 +70,13 @@ class ProjectJpaEntity {
         inverseJoinColumns = [JoinColumn(name = "student_id")],
     )
     var participants: MutableSet<StudentJpaEntity> = mutableSetOf()
+        set(value) {
+            field = value
+            val delegatedId = delegatedDeletionRequesterId
+            if (delegatedId != null && value.none { it.id == delegatedId }) {
+                delegatedDeletionRequesterId = null
+            }
+        }
 
     @field:ElementCollection(fetch = FetchType.LAZY)
     @field:CollectionTable(name = "tb_project_category", joinColumns = [JoinColumn(name = "project_id")])

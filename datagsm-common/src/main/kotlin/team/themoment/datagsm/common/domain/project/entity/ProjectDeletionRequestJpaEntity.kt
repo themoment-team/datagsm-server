@@ -10,10 +10,12 @@ import jakarta.persistence.Id
 import jakarta.persistence.Index
 import jakarta.persistence.Table
 import jakarta.persistence.UniqueConstraint
+import org.hibernate.annotations.DynamicUpdate
 import team.themoment.datagsm.common.domain.project.entity.constant.ProjectRequestStatus
 import java.time.LocalDateTime
 
 @Entity
+@DynamicUpdate
 @Table(
     name = "tb_project_deletion_request",
     indexes = [Index(name = "idx_project_deletion_request_status", columnList = "request_status")],

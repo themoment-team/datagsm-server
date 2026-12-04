@@ -100,7 +100,9 @@ class MyProjectController(
 
     @Operation(
         summary = "프로젝트 삭제 신청",
-        description = "현재 삭제 신청 권한을 가진 학생이 프로젝트 삭제를 신청합니다. 관리자가 승인하면 프로젝트가 삭제됩니다.",
+        description =
+            "현재 삭제 신청 권한을 가진 학생이 프로젝트 삭제를 신청합니다. 관리자가 승인하면 프로젝트가 삭제됩니다. " +
+                "최초 등록자가 기록되지 않은 프로젝트는 학생이 삭제를 신청할 수 없습니다.",
     )
     @ApiResponses(
         value = [
@@ -118,7 +120,7 @@ class MyProjectController(
 
     @Operation(
         summary = "프로젝트 삭제 신청 권한 양도",
-        description = "현재 권한 보유자가 다른 프로젝트 참여자에게 삭제 신청 권한을 넘깁니다.",
+        description = "현재 권한 보유자가 다른 프로젝트 참여자 또는 최초 등록자에게 삭제 신청 권한을 넘깁니다.",
     )
     @ApiResponses(
         value = [

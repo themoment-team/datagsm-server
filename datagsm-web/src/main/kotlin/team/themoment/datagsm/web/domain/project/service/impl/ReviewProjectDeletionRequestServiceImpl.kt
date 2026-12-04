@@ -21,7 +21,7 @@ class ReviewProjectDeletionRequestServiceImpl(
     @Transactional
     override fun accept(requestId: Long): ProjectDeletionRequestResDto {
         val request = getPendingRequestForUpdate(requestId)
-        deleteProjectService.execute(request.projectId)
+        deleteProjectService.execute(request.projectId, requestId)
         request.accept()
         return request.toResDto()
     }
