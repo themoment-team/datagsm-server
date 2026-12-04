@@ -8,6 +8,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.security.crypto.password.PasswordEncoder
 import team.themoment.datagsm.common.domain.account.dto.request.CreateAccountReqDto
@@ -23,6 +24,7 @@ import team.themoment.datagsm.common.domain.student.repository.StudentJpaReposit
 import team.themoment.datagsm.common.domain.teacher.entity.TeacherJpaEntity
 import team.themoment.datagsm.common.domain.teacher.entity.constant.TeacherDepartment
 import team.themoment.datagsm.common.domain.teacher.repository.TeacherJpaRepository
+import team.themoment.datagsm.common.global.common.discord.request.AdminReviewRequested
 import team.themoment.sdk.exception.ExpectedException
 import java.util.Optional
 
@@ -33,6 +35,7 @@ class CreateAccountServiceImplTest :
         val teacherJpaRepository = mockk<TeacherJpaRepository>()
         val emailCodeRedisRepository = mockk<EmailCodeRedisRepository>(relaxed = true)
         val passwordEncoder = mockk<PasswordEncoder>()
+        val eventPublisher = mockk<ApplicationEventPublisher>(relaxUnitFun = true)
 
         val service =
             CreateAccountServiceImpl(
@@ -41,6 +44,7 @@ class CreateAccountServiceImplTest :
                 teacherJpaRepository,
                 emailCodeRedisRepository,
                 passwordEncoder,
+                eventPublisher,
             )
 
         Given("이미 존재하는 이메일로") {
@@ -82,6 +86,7 @@ class CreateAccountServiceImplTest :
                 service.execute(reqDto)
 
                 Then("인증 코드가 검증되고 objectId 없이 ACTIVE 계정이 생성된다") {
+                    verify(exactly = 0) { eventPublisher.publishEvent(any<AdminReviewRequested>()) }
                     verify(exactly = 1) { emailCodeRedisRepository.findByIdOrNull(email) }
                     verify(exactly = 1) { emailCodeRedisRepository.deleteById(email) }
                     verify(exactly = 1) { accountJpaRepository.save(any()) }
@@ -161,6 +166,9 @@ class CreateAccountServiceImplTest :
 
                 Then("Teacher가 생성되고 PENDING 계정이 만들어진다") {
                     verify(exactly = 1) { teacherJpaRepository.save(any()) }
+                    verify(exactly = 1) {
+                        eventPublisher.publishEvent(AdminReviewRequested.TeacherSignup("김선생", "학년부"))
+                    }
 
                     val capturedAccount = accountSlot.captured
                     capturedAccount.objectType shouldBe AccountObjectType.TEACHER

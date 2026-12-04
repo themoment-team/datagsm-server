@@ -9,6 +9,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import org.springframework.context.ApplicationEventPublisher
 import team.themoment.datagsm.common.domain.club.repository.ClubJpaRepository
 import team.themoment.datagsm.common.domain.project.dto.request.ApplyProjectReqDto
 import team.themoment.datagsm.common.domain.project.entity.ProjectEditRequestJpaEntity
@@ -21,6 +22,7 @@ import team.themoment.datagsm.common.domain.project.repository.ProjectJpaReposit
 import team.themoment.datagsm.common.domain.student.entity.StudentJpaEntity
 import team.themoment.datagsm.common.domain.student.entity.constant.Sex
 import team.themoment.datagsm.common.domain.student.repository.StudentJpaRepository
+import team.themoment.datagsm.common.global.common.discord.request.AdminReviewRequested
 import team.themoment.datagsm.web.domain.project.mapper.ProjectApplicationAssembler
 import team.themoment.datagsm.web.domain.project.mapper.ProjectEditRequestMapper
 import team.themoment.datagsm.web.domain.project.service.impl.ApplyProjectModificationServiceImpl
@@ -39,6 +41,7 @@ class ApplyProjectModificationServiceTest :
         val mockStudentRepository = mockk<StudentJpaRepository>()
         val mockIconStorage = mockk<ProjectIconStorage>()
         val mockCurrentUserProvider = mockk<CurrentUserProvider>()
+        val eventPublisher = mockk<ApplicationEventPublisher>(relaxUnitFun = true)
 
         val assembler = ProjectApplicationAssembler(mockClubRepository, mockStudentRepository, mockIconStorage)
         val mapper = ProjectEditRequestMapper(mockIconStorage)
@@ -50,6 +53,7 @@ class ApplyProjectModificationServiceTest :
                 assembler,
                 mapper,
                 mockCurrentUserProvider,
+                eventPublisher,
             )
 
         val projectId = 1L
@@ -141,6 +145,17 @@ class ApplyProjectModificationServiceTest :
                         captured.captured.name shouldBe "수정된 프로젝트"
 
                         result.originalProjectId shouldBe projectId
+                        verify(exactly = 1) {
+                            eventPublisher.publishEvent(
+                                AdminReviewRequested.Project(
+                                    AdminReviewRequested.Project.Type.MODIFICATION,
+                                    owner.name,
+                                    reqDto.name,
+                                    reqDto.deploymentUrl,
+                                    reqDto.repositories,
+                                ),
+                            )
+                        }
                     }
 
                     it("원본 프로젝트는 변경되지 않아야 한다") {
