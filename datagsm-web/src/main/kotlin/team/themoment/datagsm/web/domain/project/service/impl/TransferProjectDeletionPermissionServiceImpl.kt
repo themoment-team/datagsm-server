@@ -21,10 +21,12 @@ class TransferProjectDeletionPermissionServiceImpl(
         projectId: Long,
         reqDto: TransferProjectDeletionPermissionReqDto,
     ) {
+        // Acquire the project lock before a consistent read establishes the MySQL snapshot.
+        val project = projectJpaRepository.findByIdForUpdate(projectId)
         val studentId = requireNotNull(currentUserProvider.getCurrentStudent().id)
-        val project =
-            projectJpaRepository.findByIdForUpdate(projectId)
-                ?: throw ExpectedException("프로젝트를 찾을 수 없습니다.", HttpStatus.NOT_FOUND)
+        if (project == null) {
+            throw ExpectedException("프로젝트를 찾을 수 없습니다.", HttpStatus.NOT_FOUND)
+        }
 
         if (project.deletionRequestHolderId != studentId) {
             throw ExpectedException("삭제 신청 권한을 양도할 수 없습니다.", HttpStatus.FORBIDDEN)

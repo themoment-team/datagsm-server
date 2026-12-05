@@ -10,6 +10,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.spyk
 import io.mockk.verify
+import io.mockk.verifyOrder
 import org.springframework.http.HttpStatus
 import team.themoment.datagsm.common.domain.project.dto.request.TransferProjectDeletionPermissionReqDto
 import team.themoment.datagsm.common.domain.project.entity.ProjectDeletionRequestJpaEntity
@@ -107,6 +108,11 @@ class ApplyProjectDeletionServiceTest :
 
                     // Then
                     exception.statusCode shouldBe HttpStatus.CONFLICT
+                    verifyOrder {
+                        projectRepository.findByIdForUpdate(1L)
+                        currentUserProvider.getCurrentStudent()
+                        requestRepository.existsByPendingProjectId(1L)
+                    }
                     verify(exactly = 0) { requestRepository.save(any()) }
                 }
             }
@@ -199,6 +205,11 @@ class ApplyProjectDeletionServiceTest :
 
                     // Then
                     exception.statusCode shouldBe HttpStatus.CONFLICT
+                    verifyOrder {
+                        projectRepository.findByIdForUpdate(1L)
+                        currentUserProvider.getCurrentStudent()
+                        requestRepository.existsByPendingProjectId(1L)
+                    }
                     project.deletionRequestHolderId shouldBe 11L
                 }
             }
