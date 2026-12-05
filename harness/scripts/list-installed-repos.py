@@ -252,8 +252,10 @@ def resolve_files(
         selected_groups = default_groups
         overrides: dict[str, bool] = {}
     else:
-        selected_groups = config.get("groups", default_groups)
-        overrides = config.get("overrides", {})
+        # 키만 있고 값이 없으면(null) 웹 화면과 같이 기본값으로 본다. 빈 목록([])은 그대로 둔다
+        groups = config.get("groups")
+        selected_groups = default_groups if groups is None else groups
+        overrides = dict(config.get("overrides") or {})
         # 하위 호환: 구형 exclude/include 형식 지원
         if not overrides and ("exclude" in config or "include" in config):
             for item_id in config.get("exclude", []):
@@ -341,9 +343,7 @@ def main():
     manifest = load_manifest()
     default_groups: list[str] = manifest.get("defaults", [])
 
-    app_jwt = generate_jwt(app_id, private_key)
-
-    installations = app_api("/app/installations", app_jwt)
+    installations = app_api("/app/installations", generate_jwt(app_id, private_key))
     if not isinstance(installations, list):
         installations = [installations]
 
@@ -362,7 +362,8 @@ def main():
     for inst in installations:
         inst_id = inst["id"]
         try:
-            inst_token = get_installation_token(inst_id, app_jwt)
+            # App JWT는 10분이면 만료되고 레포가 많으면 순회가 그보다 오래 걸리므로 설치마다 새로 만든다
+            inst_token = get_installation_token(inst_id, generate_jwt(app_id, private_key))
         except urllib.error.HTTPError as e:
             print(f"Warning: failed to get token for installation {inst_id}: {e}", file=sys.stderr)
             continue
@@ -420,7 +421,16 @@ def main():
                     file=sys.stderr,
                 )
 
-            files = resolve_files(config, manifest, default_groups)
+            try:
+                files = resolve_files(config, manifest, default_groups)
+            except (AttributeError, TypeError, ValueError) as e:
+                # 값의 타입이 틀린 설정 하나가 prepare 전체를 멈추지 않게 그 레포만 건너뛴다
+                skipped_config_error += 1
+                target_config_error = target_config_error or full_name == target_repo
+                message = f"{full_name}: sync.yml 값 형식 오류 ({type(e).__name__})"
+                print(f"  [{inst_id}] {message}", file=sys.stderr)
+                print(f"::warning title=sync.yml 조회 실패::{message}", file=sys.stderr)
+                continue
             if not files:
                 skipped_no_files += 1
                 continue

@@ -104,6 +104,12 @@ class ResolveFilesTest(unittest.TestCase):
     def test_legacy_exclude_include(self):
         self.assertEqual(self.resolve({"groups": ["core"], "exclude": ["a"], "include": ["b"]}), [("b/", "b/")])
 
+    def test_null_groups_and_overrides_fall_back_to_defaults(self):
+        self.assertEqual(self.resolve({"groups": None, "overrides": None}), [("a/", "a/")])
+
+    def test_empty_groups_selects_nothing(self):
+        self.assertEqual(self.resolve({"groups": []}), [])
+
     def test_settings_source_switches_with_hook_selection(self):
         without_hook = self.resolve({"groups": [], "overrides": {"claude/settings": True}})
         with_hook = self.resolve({"groups": [], "overrides": {"claude/settings": True, "claude/hooks/one": True}})
