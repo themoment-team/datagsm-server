@@ -474,24 +474,25 @@ def main():
                 )
                 continue
 
-            if config:
-                overrides_log = config.get("overrides") or {
-                    k: False for k in config.get("exclude", [])
-                } | {k: True for k in config.get("include", [])}
-                print(
-                    f"  [{inst_id}] {full_name}: groups={config.get('groups')} "
-                    f"overrides={overrides_log} "
-                    f"branch_prefix={branch_prefix} base_branch={base_branch}",
-                    file=sys.stderr,
-                )
-            else:
-                print(
-                    f"  [{inst_id}] {full_name}: no config, using defaults={default_groups} "
-                    f"base_branch={base_branch}",
-                    file=sys.stderr,
-                )
-
+            # 로그용 overrides 계산도 sync.yml 값을 순회하므로 같은 try 안에 둔다
             try:
+                if config:
+                    overrides_log = config.get("overrides") or {
+                        k: False for k in config.get("exclude", [])
+                    } | {k: True for k in config.get("include", [])}
+                    print(
+                        f"  [{inst_id}] {full_name}: groups={config.get('groups')} "
+                        f"overrides={overrides_log} "
+                        f"branch_prefix={branch_prefix} base_branch={base_branch}",
+                        file=sys.stderr,
+                    )
+                else:
+                    print(
+                        f"  [{inst_id}] {full_name}: no config, using defaults={default_groups} "
+                        f"base_branch={base_branch}",
+                        file=sys.stderr,
+                    )
+
                 files = resolve_files(config, manifest, default_groups)
             except (AttributeError, TypeError, ValueError) as e:
                 # 값의 타입이 틀린 설정 하나가 prepare 전체를 멈추지 않게 그 레포만 건너뛴다

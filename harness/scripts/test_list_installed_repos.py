@@ -1,6 +1,9 @@
 import importlib.util
+import io
 import json
+import os
 import pathlib
+import tempfile
 import sys
 import types
 import unittest
@@ -276,3 +279,69 @@ class AllowlistTest(unittest.TestCase):
         self.assertTrue(MODULE.is_allowed("Student/App", owners, registered))
         self.assertFalse(MODULE.is_allowed("student/other", owners, registered))
         self.assertFalse(MODULE.is_allowed("outsider/app", owners, registered))
+
+
+class MainFlowTest(unittest.TestCase):
+    """prepare 단계의 실제 순서를 GitHub 호출만 바꿔 끼워 확인한다."""
+
+    manifest = {"items": [{"id": "a", "src": "a/", "dest": "a/", "groups": ["core"]}], "defaults": ["core"]}
+    repositories = {
+        "token-1": [
+            {"full_name": "themoment-team/server", "default_branch": "main"},
+            {"full_name": "Student/App", "default_branch": "main"},
+            {"full_name": "student/broken", "default_branch": "main"},
+        ],
+        "token-2": [{"full_name": "outsider/repo", "default_branch": "main"}],
+    }
+    configs = {
+        "themoment-team/server": None,
+        "Student/App": {"groups": ["core"]},
+        # 값 없는 exclude는 로그용 overrides 계산에서 None을 순회한다
+        "student/broken": {"exclude": None},
+    }
+
+    def read_config(self, full_name, token):
+        if full_name == "outsider/repo":
+            raise AssertionError("미등록 레포의 sync.yml을 읽으면 안 된다")
+        return self.configs[full_name]
+
+    def run_main(self):
+        output = tempfile.NamedTemporaryFile("r", delete=False)
+        self.addCleanup(os.unlink, output.name)
+        output.close()
+        env = {
+            "APP_ID": "1",
+            "APP_PRIVATE_KEY": "key",
+            "SYNC_TARGETS_URL": "https://example.test/v1/harness/sync-targets",
+            "SYNC_TARGETS_TOKEN": "token",
+            "GITHUB_OUTPUT": output.name,
+        }
+        stdout = io.StringIO()
+        with (
+            patch.dict(os.environ, env, clear=False),
+            patch.object(MODULE, "load_manifest", return_value=self.manifest),
+            patch.object(MODULE, "fetch_sync_targets", return_value={"student/app", "student/broken"}),
+            patch.object(MODULE, "generate_jwt", return_value="jwt") as generate_jwt,
+            patch.object(MODULE, "app_api", return_value=[{"id": 1}, {"id": 2}]),
+            patch.object(MODULE, "get_installation_token", side_effect=lambda inst_id, jwt: f"token-{inst_id}"),
+            patch.object(MODULE, "gh_api", side_effect=lambda endpoint, token: {"repositories": self.repositories[token]}),
+            patch.object(MODULE, "get_repo_harness_config", side_effect=self.read_config),
+            patch.object(MODULE, "has_open_sync_pr", return_value=False),
+            patch("sys.stdout", stdout),
+            patch("sys.stderr", io.StringIO()),
+        ):
+            os.environ.pop("TARGET_REPO", None)
+            MODULE.main()
+        with open(output.name) as f:
+            stats = json.loads(f.read().removeprefix("stats="))
+        return json.loads(stdout.getvalue()), stats, generate_jwt
+
+    def test_syncs_only_allowed_repositories_and_skips_bad_config(self):
+        matrix, stats, generate_jwt = self.run_main()
+
+        self.assertEqual([entry["repo"] for entry in matrix], ["themoment-team/server", "Student/App"])
+        self.assertEqual(stats["skipped_unregistered"], 1)
+        self.assertEqual(stats["unregistered_repos"], ["outsider/repo"])
+        self.assertEqual(stats["skipped_config_error"], 1)
+        # 설치 목록 조회 1번 + 설치마다 1번
+        self.assertEqual(generate_jwt.call_count, 3)
