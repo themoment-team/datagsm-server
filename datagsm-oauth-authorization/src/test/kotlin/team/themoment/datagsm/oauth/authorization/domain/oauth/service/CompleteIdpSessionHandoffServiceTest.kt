@@ -1,6 +1,5 @@
 package team.themoment.datagsm.oauth.authorization.domain.oauth.service
 
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -10,10 +9,10 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import team.themoment.datagsm.common.domain.client.entity.ClientJpaEntity
 import team.themoment.datagsm.common.domain.client.repository.ClientJpaRepository
 import team.themoment.datagsm.common.domain.oauth.entity.IdpSessionHandoffRedisEntity
-import team.themoment.datagsm.common.domain.oauth.exception.OAuthException
 import team.themoment.datagsm.common.domain.oauth.repository.IdpSessionHandoffRedisRepository
 import team.themoment.datagsm.common.domain.oauth.repository.IdpSessionRedisRepository
 import team.themoment.datagsm.common.global.data.OauthEnvironment
@@ -36,6 +35,15 @@ class CompleteIdpSessionHandoffServiceTest :
                 mockClientJpaRepository,
                 mockOauthEnvironment,
             )
+
+        val sessionExpiredUrl = "http://localhost:3000/oauth/error?error=session_expired"
+
+        // 실패하면 세션 쿠키 없이 프런트 오류 화면으로 보내 "다시 로그인"을 안내하게 한다.
+        fun ResponseEntity<Void>.shouldRedirectToSessionExpired() {
+            statusCode shouldBe HttpStatus.FOUND
+            headers.location?.toString() shouldBe sessionExpiredUrl
+            headers.getFirst(HttpHeaders.SET_COOKIE) shouldBe null
+        }
 
         afterEach {
             clearAllMocks()
@@ -74,6 +82,7 @@ class CompleteIdpSessionHandoffServiceTest :
                     every { mockOauthEnvironment.idpSessionExpirationSeconds } returns sessionTtl
                     every { mockOauthEnvironment.idpSessionCookieSecure } returns true
                     every { mockOauthEnvironment.idpSessionHandoffRequireFetchMetadata } returns false
+                    every { mockOauthEnvironment.frontendUrl } returns "http://localhost:3000"
                     every { mockClientJpaRepository.findById(testClientId) } returns Optional.of(testClient)
                 }
 
@@ -117,19 +126,14 @@ class CompleteIdpSessionHandoffServiceTest :
                         every { mockIdpSessionHandoffRedisRepository.findById(testTicket) } returns Optional.of(handoff)
                     }
 
-                    it("세션을 발급하지 않고 InvalidRequest 예외가 발생해야 한다") {
-                        val exception =
-                            shouldThrow<OAuthException.InvalidRequest> {
-                                completeIdpSessionHandoffService.execute(testTicket, "wrong-verifier", "same-site", "navigate")
-                            }
+                    it("세션을 발급하지 않고 session_expired 오류 화면으로 이동해야 한다") {
+                        val response = completeIdpSessionHandoffService.execute(testTicket, "wrong-verifier", "same-site", "navigate")
 
-                        exception.error shouldBe "invalid_request"
+                        response.shouldRedirectToSessionExpired()
                     }
 
                     it("티켓을 삭제하지 않아 정상 사용자의 로그인이 무효화되지 않아야 한다") {
-                        shouldThrow<OAuthException.InvalidRequest> {
-                            completeIdpSessionHandoffService.execute(testTicket, "wrong-verifier", "same-site", "navigate")
-                        }
+                        completeIdpSessionHandoffService.execute(testTicket, "wrong-verifier", "same-site", "navigate")
 
                         // ticket만 아는 공격자가 요청 한 번으로 피해자 로그인을 깨뜨리는 것을 막는다.
                         verify(exactly = 0) { mockIdpSessionHandoffRedisRepository.deleteById(any()) }
@@ -142,21 +146,22 @@ class CompleteIdpSessionHandoffServiceTest :
                     }
 
                     it("navigate가 아닌 mode는 거부되어야 한다") {
-                        shouldThrow<OAuthException.InvalidRequest> {
-                            completeIdpSessionHandoffService.execute(testTicket, testVerifier, "same-site", "no-cors")
-                        }
+                        val response = completeIdpSessionHandoffService.execute(testTicket, testVerifier, "same-site", "no-cors")
+
+                        response.shouldRedirectToSessionExpired()
                     }
 
                     it("URL을 나중에 입수해 이미지로 불러오는 시도는 거부되어야 한다") {
-                        shouldThrow<OAuthException.InvalidRequest> {
-                            completeIdpSessionHandoffService.execute(testTicket, testVerifier, "cross-site", "no-cors")
-                        }
+                        val response = completeIdpSessionHandoffService.execute(testTicket, testVerifier, "cross-site", "no-cors")
+
+                        response.shouldRedirectToSessionExpired()
                     }
 
                     it("주소창 직접 입력(none)은 정상 흐름이므로 허용되어야 한다") {
                         val response = completeIdpSessionHandoffService.execute(testTicket, testVerifier, "none", "navigate")
 
                         response.statusCode shouldBe HttpStatus.FOUND
+                        response.headers.location?.toString() shouldBe testRedirectUrl
                     }
                 }
 
@@ -169,14 +174,15 @@ class CompleteIdpSessionHandoffServiceTest :
                         val response = completeIdpSessionHandoffService.execute(testTicket, testVerifier, null, null)
 
                         response.statusCode shouldBe HttpStatus.FOUND
+                        response.headers.location?.toString() shouldBe testRedirectUrl
                     }
 
                     it("엄격 모드에서는 거부되어야 한다") {
                         every { mockOauthEnvironment.idpSessionHandoffRequireFetchMetadata } returns true
 
-                        shouldThrow<OAuthException.InvalidRequest> {
-                            completeIdpSessionHandoffService.execute(testTicket, testVerifier, null, null)
-                        }
+                        val response = completeIdpSessionHandoffService.execute(testTicket, testVerifier, null, null)
+
+                        response.shouldRedirectToSessionExpired()
                     }
                 }
 
@@ -192,18 +198,31 @@ class CompleteIdpSessionHandoffServiceTest :
                             )
                     }
 
-                    it("오픈 리다이렉트를 막기 위해 예외가 발생해야 한다") {
-                        shouldThrow<OAuthException.InvalidRequest> {
-                            completeIdpSessionHandoffService.execute(testTicket, testVerifier, "same-site", "navigate")
-                        }
+                    it("오픈 리다이렉트를 막기 위해 저장된 주소가 아닌 오류 화면으로 이동해야 한다") {
+                        val response = completeIdpSessionHandoffService.execute(testTicket, testVerifier, "same-site", "navigate")
+
+                        response.shouldRedirectToSessionExpired()
                     }
 
                     it("쓰이지 못할 티켓과 세션이 함께 정리되어야 한다") {
-                        shouldThrow<OAuthException.InvalidRequest> {
-                            completeIdpSessionHandoffService.execute(testTicket, testVerifier, "same-site", "navigate")
-                        }
+                        completeIdpSessionHandoffService.execute(testTicket, testVerifier, "same-site", "navigate")
 
                         // 검증 실패 시 세션이 남으면 8시간 동안 쓰이지 못한 채 Redis를 차지한다.
+                        verify(exactly = 1) { mockIdpSessionHandoffRedisRepository.deleteById(testTicket) }
+                        verify(exactly = 1) { mockIdpSessionRedisRepository.deleteById(testSessionId) }
+                    }
+                }
+
+                context("로그인 도중 클라이언트가 삭제되었을 때") {
+                    beforeEach {
+                        every { mockIdpSessionHandoffRedisRepository.findById(testTicket) } returns Optional.of(handoff)
+                        every { mockClientJpaRepository.findById(testClientId) } returns Optional.empty()
+                    }
+
+                    it("오류 화면으로 이동하고 티켓과 세션이 함께 정리되어야 한다") {
+                        val response = completeIdpSessionHandoffService.execute(testTicket, testVerifier, "same-site", "navigate")
+
+                        response.shouldRedirectToSessionExpired()
                         verify(exactly = 1) { mockIdpSessionHandoffRedisRepository.deleteById(testTicket) }
                         verify(exactly = 1) { mockIdpSessionRedisRepository.deleteById(testSessionId) }
                     }
@@ -234,9 +253,9 @@ class CompleteIdpSessionHandoffServiceTest :
                     }
 
                     it("접두사 일치만으로는 통과시키지 않아야 한다") {
-                        shouldThrow<OAuthException.InvalidRequest> {
-                            completeIdpSessionHandoffService.execute(testTicket, testVerifier, "same-site", "navigate")
-                        }
+                        val response = completeIdpSessionHandoffService.execute(testTicket, testVerifier, "same-site", "navigate")
+
+                        response.shouldRedirectToSessionExpired()
                     }
                 }
 
@@ -245,13 +264,19 @@ class CompleteIdpSessionHandoffServiceTest :
                         every { mockIdpSessionHandoffRedisRepository.findById(testTicket) } returns Optional.of(handoff)
                     }
 
-                    it("스프링 기본 400이 아닌 InvalidRequest로 처리되어야 한다") {
-                        val exception =
-                            shouldThrow<OAuthException.InvalidRequest> {
-                                completeIdpSessionHandoffService.execute(testTicket, null, "same-site", "navigate")
-                            }
+                    it("스프링 기본 400이 아닌 session_expired 오류 화면으로 처리되어야 한다") {
+                        val response = completeIdpSessionHandoffService.execute(testTicket, null, "same-site", "navigate")
 
-                        exception.error shouldBe "invalid_request"
+                        response.shouldRedirectToSessionExpired()
+                    }
+                }
+
+                context("ticket 파라미터가 아예 빠졌을 때") {
+                    it("스프링 기본 400이 아닌 session_expired 오류 화면으로 처리되어야 한다") {
+                        val response = completeIdpSessionHandoffService.execute(null, testVerifier, "same-site", "navigate")
+
+                        response.shouldRedirectToSessionExpired()
+                        verify(exactly = 0) { mockIdpSessionHandoffRedisRepository.findById(any()) }
                     }
                 }
 
@@ -260,13 +285,10 @@ class CompleteIdpSessionHandoffServiceTest :
                         every { mockIdpSessionHandoffRedisRepository.findById(any()) } returns Optional.empty()
                     }
 
-                    it("InvalidRequest 예외가 발생하고 티켓이 삭제되지 않아야 한다") {
-                        val exception =
-                            shouldThrow<OAuthException.InvalidRequest> {
-                                completeIdpSessionHandoffService.execute("expired-ticket", testVerifier, "same-site", "navigate")
-                            }
+                    it("session_expired 오류 화면으로 이동하고 티켓이 삭제되지 않아야 한다") {
+                        val response = completeIdpSessionHandoffService.execute("expired-ticket", testVerifier, "same-site", "navigate")
 
-                        exception.error shouldBe "invalid_request"
+                        response.shouldRedirectToSessionExpired()
 
                         verify(exactly = 0) { mockIdpSessionHandoffRedisRepository.deleteById(any()) }
                     }
