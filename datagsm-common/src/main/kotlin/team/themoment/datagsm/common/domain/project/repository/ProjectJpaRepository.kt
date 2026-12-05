@@ -15,6 +15,6 @@ interface ProjectJpaRepository :
         projectId: Long,
     ): Boolean
 
-    @Query("SELECT r FROM ProjectJpaEntity p JOIN p.repositories r")
+    @Query("SELECT DISTINCT r FROM ProjectJpaEntity p JOIN p.repositories r")
     fun findAllRepositoryUrls(): List<String>
 }
