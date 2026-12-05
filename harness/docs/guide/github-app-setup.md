@@ -6,9 +6,9 @@ order: 20
 
 # GitHub App 설정
 
-GitHub App을 대상 레포에 설치하면 하네스가 설치 범위 안의 `.harness/sync.yml`을 읽고 동기화 PR을 만들 수 있습니다. 동기화 대상은 **DataGSM 프로젝트에 등록된 레포**와 **허용 소유자의 레포**뿐입니다. 둘 다 아닌 설치는 sync.yml도 읽지 않고 건너뛰며, 실행 요약(Job Summary)의 "DataGSM 미등록 설치"에 표시됩니다.
+GitHub App을 대상 레포에 설치하면 하네스가 설치 범위 안의 `.harness/sync.yml`을 읽고 동기화 PR을 만들 수 있습니다. 동기화 대상은 **DataGSM 프로젝트에 등록된 레포**와 **허용 소유자의 레포**뿐입니다. 둘 다 아닌 설치는 sync.yml도 읽지 않고 건너뛰며, 실행 요약(Job Summary)의 "DataGSM 미등록 설치"에 개수만 표시됩니다. 이 레포는 공개 레포라 외부 설치의 레포 이름은 실행 요약과 로그에 남기지 않고, prepare 로그에 설치 ID만 남깁니다.
 
-App은 공개 App이라 누구나 설치할 수 있습니다. 미등록 설치가 우리 팀 레포라면 프로젝트에 등록하거나 허용 소유자에 추가하고, 외부 설치라면 App JWT로 `PUT /app/installations/{installation_id}/suspended`를 호출해 정지하거나 `DELETE /app/installations/{installation_id}`로 제거합니다. 엔진은 미등록 설치를 자동으로 정지하지 않습니다. App을 먼저 설치하고 프로젝트 승인을 나중에 받는 정상 사용자까지 막지 않기 위해서입니다.
+App은 공개 App이라 누구나 설치할 수 있습니다. 미등록 설치가 우리 팀 레포라면 프로젝트에 등록하거나 허용 소유자에 추가하고, 설치 계정은 App JWT로 `GET /app/installations`를 호출해 확인합니다. 외부 설치라면 App JWT로 `PUT /app/installations/{installation_id}/suspended`를 호출해 정지하거나 `DELETE /app/installations/{installation_id}`로 제거합니다. 엔진은 미등록 설치를 자동으로 정지하지 않습니다. App을 먼저 설치하고 프로젝트 승인을 나중에 받는 정상 사용자까지 막지 않기 위해서입니다.
 
 같은 App을 두 곳에서 씁니다.
 

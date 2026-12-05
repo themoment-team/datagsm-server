@@ -65,8 +65,6 @@ SYNC_PR_LABEL = "harness sync:하네스 동기화"
 
 SYNC_TOKEN_HEADER = "X-Harness-Sync-Token"
 DEFAULT_ALLOWED_OWNERS = "themoment-team"
-# stats는 잡 출력(최대 1MB)으로 넘어가므로 미등록 레포 이름은 일부만 싣는다
-MAX_LISTED_UNREGISTERED = 100
 
 
 def load_manifest() -> dict:
@@ -424,7 +422,7 @@ def main():
     skipped_open_pr = 0    # 열린 sync PR이 있어 건너뛴 수
     skipped_no_files = 0   # 대상 파일이 없어 건너뛴 수
     skipped_config_error = 0  # sync.yml 조회/파싱 실패로 건너뛴 수
-    unregistered: list[str] = []  # DataGSM에 등록되지 않아 건너뛴 레포
+    skipped_unregistered = 0  # DataGSM에 등록되지 않아 건너뛴 수
     target_repo_found = False
     target_config_error = False  # 수동 지정한 레포가 설정 조회 실패로 건너뛰어졌는지
     target_unregistered = False  # 수동 지정한 레포가 DataGSM에 등록되지 않았는지
@@ -449,9 +447,10 @@ def main():
             total_repos += 1
             # 등록 여부를 먼저 확인해 미등록 레포의 sync.yml은 읽지 않는다
             if not is_allowed(full_name, allowed_owners, registered):
-                unregistered.append(full_name)
+                skipped_unregistered += 1
                 target_unregistered = target_unregistered or full_name == target_repo
-                print(f"  [{inst_id}] {full_name}: skip — DataGSM 프로젝트에 등록되지 않음", file=sys.stderr)
+                # 공개 레포의 실행 로그라 외부 설치 레포 이름은 남기지 않고 설치 ID만 남긴다
+                print(f"  [{inst_id}] skip — DataGSM 프로젝트에 등록되지 않은 레포", file=sys.stderr)
                 continue
 
             default_branch = repo.get("default_branch", "main")
@@ -559,8 +558,7 @@ def main():
         "skipped_open_pr": skipped_open_pr,
         "skipped_no_files": skipped_no_files,
         "skipped_config_error": skipped_config_error,
-        "skipped_unregistered": len(unregistered),
-        "unregistered_repos": sorted(unregistered)[:MAX_LISTED_UNREGISTERED],
+        "skipped_unregistered": skipped_unregistered,
     }
     print(
         f"  stats: attempted={stats['attempted']}/{total_repos} repos "
@@ -568,7 +566,7 @@ def main():
         f"skip_disabled={skipped_disabled}, "
         f"skip_open_pr={skipped_open_pr}, skip_no_files={skipped_no_files}, "
         f"skip_config_error={skipped_config_error}, "
-        f"skip_unregistered={len(unregistered)})",
+        f"skip_unregistered={skipped_unregistered})",
         file=sys.stderr,
     )
     gh_output = os.environ.get("GITHUB_OUTPUT")

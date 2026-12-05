@@ -161,20 +161,17 @@ def main() -> None:
                 lines.append("</details>")
                 lines.append("")
 
-    unregistered = (stats or {}).get("unregistered_repos") or []
+    unregistered = (stats or {}).get("skipped_unregistered", 0)
     if unregistered:
-        total = (stats or {}).get("skipped_unregistered", len(unregistered))
         lines.append("## 🚫 DataGSM 미등록 설치")
         lines.append("")
+        # 공개 레포의 실행 요약이라 외부 설치 레포 이름은 싣지 않는다
         lines.append(
-            "App이 설치되었지만 DataGSM 프로젝트에 등록되지 않아 동기화하지 않은 레포입니다. "
+            f"App이 설치되었지만 DataGSM 프로젝트에 등록되지 않아 동기화하지 않은 레포가 {unregistered}개 있습니다. "
+            "설치 계정은 App JWT로 `GET /app/installations`를 조회해 확인하세요. "
             "우리 팀 레포라면 프로젝트에 등록하거나 `HARNESS_ALLOWED_OWNERS`에 소유자를 추가하고, "
             "외부 설치라면 App 설치를 정지하거나 제거하세요."
         )
-        lines.append("")
-        lines.extend(f"- `{repo}`" for repo in unregistered)
-        if total > len(unregistered):
-            lines.append(f"- 외 {total - len(unregistered)}개")
         lines.append("")
 
     if failures:

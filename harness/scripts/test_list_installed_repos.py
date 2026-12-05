@@ -347,7 +347,7 @@ class MainFlowTest(unittest.TestCase):
 
         self.assertEqual([entry["repo"] for entry in matrix], ["themoment-team/server", "Student/App"])
         self.assertEqual(stats["skipped_unregistered"], 1)
-        self.assertEqual(stats["unregistered_repos"], ["outsider/repo"])
+        self.assertNotIn("outsider/repo", json.dumps(stats))
         self.assertEqual(stats["skipped_config_error"], 1)
         # 설치 목록 조회 1번 + 설치마다 1번
         self.assertEqual(generate_jwt.call_count, 3)
