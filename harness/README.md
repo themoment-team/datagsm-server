@@ -2,15 +2,15 @@
 
 > Distribute AI tool configurations across all your repositories — automatically.
 
-A central hub that shares Claude and Codex skills/agents/hooks and Gemini settings with every project that installs the GitHub App. The source lives in the `harness/` directory of the datagsm-server repository. Add a new project in seconds; no manual config editing required.
+A central hub that shares Claude and Codex skills/agents/hooks and Gemini settings with every DataGSM project repository that installs the GitHub App. The source lives in the `harness/` directory of the datagsm-server repository. Add a new project in seconds; no manual config editing required.
 
 ## How It Works
 
 1. Changes under `harness/` reach `master` → the `datagsm-harness-sync` workflow triggers
-2. The workflow discovers every repository where the App is installed (across orgs and personal accounts)
+2. The workflow discovers every repository where the App is installed (across orgs and personal accounts) and keeps only repositories registered to a DataGSM project or owned by an allowed owner
 3. A PR is opened in each target repo with the updated files
 
-New projects are auto-detected the moment the App is installed — no `sync.yml` edits needed.
+A repository joins the next sync once it is registered to a DataGSM project and the App is installed — no `sync.yml` edits needed. Installations outside that list are skipped and listed in the run summary.
 
 ## Documentation
 
