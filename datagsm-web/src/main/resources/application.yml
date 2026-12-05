@@ -78,6 +78,8 @@ harness:
   github-app:
     id: ${HARNESS_APP_ID:}
     private-key: ${HARNESS_APP_PRIVATE_KEY:}
+  sync:
+    token: ${HARNESS_SYNC_TOKEN:}
 storage:
   project-icon:
     bucket: ${PROJECT_ICON_BUCKET:datagsm-assets}

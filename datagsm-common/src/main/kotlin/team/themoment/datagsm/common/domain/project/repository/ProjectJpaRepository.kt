@@ -1,6 +1,7 @@
 package team.themoment.datagsm.common.domain.project.repository
 
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Query
 import team.themoment.datagsm.common.domain.project.entity.ProjectJpaEntity
 import team.themoment.datagsm.common.domain.project.repository.custom.ProjectJpaCustomRepository
 
@@ -13,4 +14,7 @@ interface ProjectJpaRepository :
         projectName: String,
         projectId: Long,
     ): Boolean
+
+    @Query("SELECT r FROM ProjectJpaEntity p JOIN p.repositories r")
+    fun findAllRepositoryUrls(): List<String>
 }

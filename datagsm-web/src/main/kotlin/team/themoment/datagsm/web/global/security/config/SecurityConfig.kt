@@ -60,6 +60,9 @@ class SecurityConfig(
                 it
                     .requestMatchers(*AuthenticationPathConfig.PUBLIC_PATHS.toTypedArray())
                     .permitAll()
+                    // 동기화 워크플로가 로그인 없이 호출한다. 공유 토큰은 서비스에서 검증한다
+                    .requestMatchers(HttpMethod.GET, "/v1/harness/sync-targets")
+                    .permitAll()
                     .requestMatchers(HttpMethod.PATCH, "/v1/students/me/specialty", "/v1/students/me/github-id")
                     .authenticated()
                     .requestMatchers(HttpMethod.GET, "/v1/students/me/projects")
