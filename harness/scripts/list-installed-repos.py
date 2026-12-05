@@ -204,7 +204,8 @@ def get_repo_harness_config(full_name: str, token: str) -> dict | None:
         return {}
     if not isinstance(config, dict):
         raise ConfigFetchError(f"{full_name}: sync.yml 루트는 mapping이어야 합니다")
-    return config
+    # 키만 있고 값이 없으면(null) 웹 화면과 같이 키가 없는 것으로 보고 기본값을 쓴다
+    return {key: value for key, value in config.items() if value is not None}
 
 
 # 이 값들은 워크플로 셸 명령, 액션 설정 YAML, GitHub API 경로에 들어간다.
@@ -500,7 +501,7 @@ def main():
                 target_config_error = target_config_error or full_name == target_repo
                 message = f"{full_name}: sync.yml 값 형식 오류 ({type(e).__name__})"
                 print(f"  [{inst_id}] {message}", file=sys.stderr)
-                print(f"::warning title=sync.yml 조회 실패::{message}", file=sys.stderr)
+                print(f"::warning title=sync.yml 형식 오류::{message}", file=sys.stderr)
                 continue
             if not files:
                 skipped_no_files += 1

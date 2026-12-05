@@ -133,7 +133,7 @@ def main() -> None:
             f"| 건너뜀 | 동기화 비활성화 {stats.get('skipped_disabled', 0)} · "
             f"열린 PR {stats.get('skipped_open_pr', 0)} · "
             f"대상 파일 없음 {stats.get('skipped_no_files', 0)} · "
-            f"설정 조회 실패 {stats.get('skipped_config_error', 0)} · "
+            f"설정 오류 {stats.get('skipped_config_error', 0)} · "
             f"미등록 {stats.get('skipped_unregistered', 0)} |"
         )
     fail_cell = f"**{len(failures)}**" if failures else "0"
@@ -218,7 +218,7 @@ def main() -> None:
     config_errors = stats.get("skipped_config_error", 0) if stats else 0
     if config_errors:
         lines.append(
-            f"⚠️ `.harness/sync.yml` 조회 실패로 {config_errors}개 레포가 이번 회차에서 건너뛰었습니다. "
+            f"⚠️ `.harness/sync.yml` 조회·형식 오류로 {config_errors}개 레포가 이번 회차에서 건너뛰었습니다. "
             "원인은 prepare 잡의 annotation에서 확인하세요. 다음 실행에서 다시 시도합니다."
         )
         lines.append("")

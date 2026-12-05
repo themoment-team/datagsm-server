@@ -73,6 +73,12 @@ class GetRepoHarnessConfigTest(unittest.TestCase):
         with patch.object(MODULE.yaml, "safe_load", return_value=None):
             self.assertEqual(self.call_config(self.result(stdout=json.dumps(payload))), {})
 
+    def test_null_values_are_dropped_to_use_defaults(self):
+        payload = {"content": ""}
+        loaded = {"enabled": None, "exclude": None, "base_branch": None, "groups": ["claude"]}
+        with patch.object(MODULE.yaml, "safe_load", return_value=loaded):
+            self.assertEqual(self.call_config(self.result(stdout=json.dumps(payload))), {"groups": ["claude"]})
+
     def test_non_dict_config_raises_error(self):
         payload = {"content": "W10="}
         with patch.object(MODULE.yaml, "safe_load", return_value=[]):
@@ -296,8 +302,8 @@ class MainFlowTest(unittest.TestCase):
     configs = {
         "themoment-team/server": None,
         "Student/App": {"groups": ["core"]},
-        # 값 없는 exclude는 로그용 overrides 계산에서 None을 순회한다
-        "student/broken": {"exclude": None},
+        # 타입이 틀린 exclude는 로그용 overrides 계산에서 정수를 순회한다
+        "student/broken": {"exclude": 1},
     }
 
     def read_config(self, full_name, token):
