@@ -397,6 +397,12 @@ def main():
     except SyncTargetsError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
+    if not registered:
+        # 주소 오설정 등으로 빈 목록이 오면 팀 레포만 동기화되고 실행은 성공으로 끝나므로 화면에 남긴다
+        print(
+            "::warning title=동기화 대상 목록::DataGSM에 등록된 레포가 0개입니다. HARNESS_SYNC_TARGETS_URL을 확인하세요",
+            file=sys.stderr,
+        )
     print(
         f"  allowlist: owners={sorted(allowed_owners)} registered={len(registered)} repos",
         file=sys.stderr,
