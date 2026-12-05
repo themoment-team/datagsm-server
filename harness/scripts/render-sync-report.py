@@ -133,7 +133,8 @@ def main() -> None:
             f"| 건너뜀 | 동기화 비활성화 {stats.get('skipped_disabled', 0)} · "
             f"열린 PR {stats.get('skipped_open_pr', 0)} · "
             f"대상 파일 없음 {stats.get('skipped_no_files', 0)} · "
-            f"설정 조회 실패 {stats.get('skipped_config_error', 0)} |"
+            f"설정 조회 실패 {stats.get('skipped_config_error', 0)} · "
+            f"미등록 {stats.get('skipped_unregistered', 0)} |"
         )
     fail_cell = f"**{len(failures)}**" if failures else "0"
     lines.append(
@@ -159,6 +160,22 @@ def main() -> None:
                 lines.append("")
                 lines.append("</details>")
                 lines.append("")
+
+    unregistered = (stats or {}).get("unregistered_repos") or []
+    if unregistered:
+        total = (stats or {}).get("skipped_unregistered", len(unregistered))
+        lines.append("## 🚫 DataGSM 미등록 설치")
+        lines.append("")
+        lines.append(
+            "App이 설치되었지만 DataGSM 프로젝트에 등록되지 않아 동기화하지 않은 레포입니다. "
+            "우리 팀 레포라면 프로젝트에 등록하거나 `HARNESS_ALLOWED_OWNERS`에 소유자를 추가하고, "
+            "외부 설치라면 App 설치를 정지하거나 제거하세요."
+        )
+        lines.append("")
+        lines.extend(f"- `{repo}`" for repo in unregistered)
+        if total > len(unregistered):
+            lines.append(f"- 외 {total - len(unregistered)}개")
+        lines.append("")
 
     if failures:
         lines.append("## ❌ 실패한 레포")

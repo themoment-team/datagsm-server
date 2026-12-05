@@ -4,6 +4,7 @@ import pathlib
 import sys
 import types
 import unittest
+import unittest.mock
 from unittest.mock import patch
 
 
@@ -229,3 +230,49 @@ class SelectTargetRepositoriesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SyncTargetsTest(unittest.TestCase):
+    def response(self, body):
+        resp = types.SimpleNamespace(read=lambda: json.dumps(body).encode())
+        context = unittest.mock.MagicMock()
+        context.__enter__.return_value = resp
+        return context
+
+    def fetch(self, body=None, side_effect=None):
+        with patch.object(MODULE.urllib.request, "urlopen", return_value=self.response(body), side_effect=side_effect) as urlopen:
+            result = MODULE.fetch_sync_targets("https://example.test/v1/harness/sync-targets", "token")
+        return result, urlopen
+
+    def test_returns_lowercased_repositories_and_sends_token_header(self):
+        result, urlopen = self.fetch({"data": {"totalElements": 1, "repositories": ["Acme/API"]}})
+        self.assertEqual(result, {"acme/api"})
+        self.assertEqual(urlopen.call_args.args[0].get_header("X-harness-sync-token"), "token")
+
+    def test_http_error_raises(self):
+        error = MODULE.urllib.error.HTTPError("url", 401, "Unauthorized", {}, None)
+        self.addCleanup(error.close)
+        with self.assertRaisesRegex(MODULE.SyncTargetsError, "HTTP 401"):
+            self.fetch(side_effect=error)
+
+    def test_malformed_response_raises(self):
+        for body in ({"data": None}, {"data": {"repositories": "acme/api"}}, [], {"data": {"repositories": [1]}}):
+            with self.subTest(body=body), self.assertRaises(MODULE.SyncTargetsError):
+                self.fetch(body)
+
+
+class AllowlistTest(unittest.TestCase):
+    def test_default_owner_is_themoment_team(self):
+        self.assertEqual(MODULE.parse_allowed_owners(None), {"themoment-team"})
+        self.assertEqual(MODULE.parse_allowed_owners(""), {"themoment-team"})
+
+    def test_parses_comma_separated_owners(self):
+        self.assertEqual(MODULE.parse_allowed_owners(" Themoment-Team, club ,"), {"themoment-team", "club"})
+
+    def test_allows_registered_repository_or_allowed_owner_case_insensitively(self):
+        owners = {"themoment-team"}
+        registered = {"student/app"}
+        self.assertTrue(MODULE.is_allowed("TheMoment-Team/anything", owners, registered))
+        self.assertTrue(MODULE.is_allowed("Student/App", owners, registered))
+        self.assertFalse(MODULE.is_allowed("student/other", owners, registered))
+        self.assertFalse(MODULE.is_allowed("outsider/app", owners, registered))

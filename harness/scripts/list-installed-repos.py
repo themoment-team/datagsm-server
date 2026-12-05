@@ -6,6 +6,9 @@ GitHub Actions matrix용 JSON을 stdout으로 출력합니다.
 출력 형식:
   [{"id": 12345, "config": "group:\n  - repos: |..."}, ...]
 
+DataGSM 프로젝트에 등록된 레포와 허용 소유자(ALLOWED_OWNERS)의 레포만 동기화합니다.
+App만 설치하고 등록하지 않은 레포는 sync.yml도 읽지 않고 건너뜁니다.
+
 각 레포 루트의 .harness/sync.yml을 읽어 동기화할 항목을 결정합니다.
 파일이 없으면 sync-manifest.yml의 defaults 그룹을 모두 적용합니다. 조회 오류나
 파싱 오류가 발생한 레포는 이번 실행에서 건너뜁니다.
@@ -30,8 +33,11 @@ GitHub Actions matrix용 JSON을 stdout으로 출력합니다.
   APP_PRIVATE_KEY  - GitHub App Private Key (.pem 전체 내용)
   SOURCE_PREFIX    - 동기화 액션이 원본 파일을 찾을 때 manifest src 앞에 붙일 경로 (예: harness/)
   TARGET_REPO      - 이 레포만 동기화 (owner/repository, 선택)
+  SYNC_TARGETS_URL   - DataGSM 웹의 동기화 대상 목록 API 주소 (/v1/harness/sync-targets)
+  SYNC_TARGETS_TOKEN - 위 API의 공유 토큰
+  ALLOWED_OWNERS     - 등록 없이 동기화할 소유자, 쉼표 구분 (기본값: themoment-team)
 
-원본 레포도 App이 설치되어 있으면 다른 레포와 같이 동기화 대상에 포함됩니다.
+원본 레포도 App이 설치되고 허용 대상이면 다른 레포와 같이 동기화 대상에 포함됩니다.
 """
 from __future__ import annotations
 
@@ -56,6 +62,11 @@ GH_API_BASE = "https://api.github.com"
 
 # sync PR에 기본으로 붙는 라벨. .harness/sync.yml의 pr_label: false 로 비활성화 가능.
 SYNC_PR_LABEL = "harness sync:하네스 동기화"
+
+SYNC_TOKEN_HEADER = "X-Harness-Sync-Token"
+DEFAULT_ALLOWED_OWNERS = "themoment-team"
+# stats는 잡 출력(최대 1MB)으로 넘어가므로 미등록 레포 이름은 일부만 싣는다
+MAX_LISTED_UNREGISTERED = 100
 
 
 def load_manifest() -> dict:
@@ -125,6 +136,40 @@ def gh_api(endpoint: str, token: str) -> any:
     if "repositories" in data:
         data["repositories"] = [repo for page in pages for repo in page["repositories"]]
     return data
+
+
+class SyncTargetsError(Exception):
+    """DataGSM 동기화 대상 목록을 받지 못함. 빈 목록으로 진행하면 모든 레포를 건너뛰므로 실행 전체를 멈춘다."""
+
+
+def fetch_sync_targets(url: str, token: str) -> set[str]:
+    """DataGSM 프로젝트에 등록된 레포를 소문자 owner/repo 집합으로 돌려준다."""
+    req = urllib.request.Request(
+        url,
+        headers={SYNC_TOKEN_HEADER: token, "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            body = json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        raise SyncTargetsError(f"동기화 대상 목록 조회 실패 (HTTP {e.code})") from e
+    except (urllib.error.URLError, TimeoutError, ValueError) as e:
+        raise SyncTargetsError(f"동기화 대상 목록 조회 실패 ({type(e).__name__})") from e
+
+    repositories = (body.get("data") or {}).get("repositories") if isinstance(body, dict) else None
+    if not isinstance(repositories, list) or not all(isinstance(r, str) for r in repositories):
+        raise SyncTargetsError("동기화 대상 목록 응답 형식이 올바르지 않습니다")
+    return {r.lower() for r in repositories}
+
+
+def parse_allowed_owners(raw: str | None) -> set[str]:
+    return {owner.strip().lower() for owner in (raw or DEFAULT_ALLOWED_OWNERS).split(",") if owner.strip()}
+
+
+def is_allowed(full_name: str, allowed_owners: set[str], registered: set[str]) -> bool:
+    # GitHub은 owner/repo 이름의 대소문자를 구분하지 않는다
+    name = full_name.lower()
+    return name.split("/", 1)[0] in allowed_owners or name in registered
 
 
 class ConfigFetchError(Exception):
@@ -335,10 +380,26 @@ def main():
     if source_prefix and not source_prefix.endswith("/"):
         source_prefix += "/"
     target_repo = os.environ.get("TARGET_REPO")
+    sync_targets_url = os.environ.get("SYNC_TARGETS_URL")
+    sync_targets_token = os.environ.get("SYNC_TARGETS_TOKEN")
+    allowed_owners = parse_allowed_owners(os.environ.get("ALLOWED_OWNERS"))
 
     if not app_id or not private_key:
         print("Error: APP_ID and APP_PRIVATE_KEY must be set", file=sys.stderr)
         sys.exit(1)
+    if not sync_targets_url or not sync_targets_token:
+        print("Error: SYNC_TARGETS_URL and SYNC_TARGETS_TOKEN must be set", file=sys.stderr)
+        sys.exit(1)
+
+    try:
+        registered = fetch_sync_targets(sync_targets_url, sync_targets_token)
+    except SyncTargetsError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+    print(
+        f"  allowlist: owners={sorted(allowed_owners)} registered={len(registered)} repos",
+        file=sys.stderr,
+    )
 
     manifest = load_manifest()
     default_groups: list[str] = manifest.get("defaults", [])
@@ -356,8 +417,10 @@ def main():
     skipped_open_pr = 0    # 열린 sync PR이 있어 건너뛴 수
     skipped_no_files = 0   # 대상 파일이 없어 건너뛴 수
     skipped_config_error = 0  # sync.yml 조회/파싱 실패로 건너뛴 수
+    unregistered: list[str] = []  # DataGSM에 등록되지 않아 건너뛴 레포
     target_repo_found = False
     target_config_error = False  # 수동 지정한 레포가 설정 조회 실패로 건너뛰어졌는지
+    target_unregistered = False  # 수동 지정한 레포가 DataGSM에 등록되지 않았는지
 
     for inst in installations:
         inst_id = inst["id"]
@@ -377,6 +440,13 @@ def main():
             target_repo_found = target_repo_found or full_name == target_repo
 
             total_repos += 1
+            # 등록 여부를 먼저 확인해 미등록 레포의 sync.yml은 읽지 않는다
+            if not is_allowed(full_name, allowed_owners, registered):
+                unregistered.append(full_name)
+                target_unregistered = target_unregistered or full_name == target_repo
+                print(f"  [{inst_id}] {full_name}: skip — DataGSM 프로젝트에 등록되지 않음", file=sys.stderr)
+                continue
+
             default_branch = repo.get("default_branch", "main")
             try:
                 config = get_repo_harness_config(full_name, inst_token)
@@ -465,6 +535,9 @@ def main():
     if target_repo and not target_repo_found:
         print(f"Error: target repository is not installed: {target_repo}", file=sys.stderr)
         sys.exit(1)
+    if target_repo and target_unregistered:
+        print(f"Error: target repository is not registered in DataGSM: {target_repo}", file=sys.stderr)
+        sys.exit(1)
     # 수동 실행은 그 레포를 동기화하려는 명시적 요청이므로 조용히 성공 처리하지 않는다
     if target_repo and target_config_error:
         print(f"Error: failed to read .harness/sync.yml of target repository: {target_repo}", file=sys.stderr)
@@ -478,13 +551,16 @@ def main():
         "skipped_open_pr": skipped_open_pr,
         "skipped_no_files": skipped_no_files,
         "skipped_config_error": skipped_config_error,
+        "skipped_unregistered": len(unregistered),
+        "unregistered_repos": sorted(unregistered)[:MAX_LISTED_UNREGISTERED],
     }
     print(
         f"  stats: attempted={stats['attempted']}/{total_repos} repos "
         f"(installations={stats['installations']}, "
         f"skip_disabled={skipped_disabled}, "
         f"skip_open_pr={skipped_open_pr}, skip_no_files={skipped_no_files}, "
-        f"skip_config_error={skipped_config_error})",
+        f"skip_config_error={skipped_config_error}, "
+        f"skip_unregistered={len(unregistered)})",
         file=sys.stderr,
     )
     gh_output = os.environ.get("GITHUB_OUTPUT")
