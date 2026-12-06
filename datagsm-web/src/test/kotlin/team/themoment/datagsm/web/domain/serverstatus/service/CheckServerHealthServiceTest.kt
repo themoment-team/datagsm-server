@@ -1,0 +1,82 @@
+package team.themoment.datagsm.web.domain.serverstatus.service
+
+import io.kotest.core.spec.style.DescribeSpec
+import io.mockk.every
+import io.mockk.justRun
+import io.mockk.mockk
+import io.mockk.verify
+import team.themoment.datagsm.common.domain.serverstatus.entity.constant.ServerType
+import team.themoment.datagsm.common.domain.serverstatus.service.ServerStatusRecorder
+import team.themoment.datagsm.web.domain.serverstatus.client.ServerHealthCheckClient
+import team.themoment.datagsm.web.domain.serverstatus.dto.internal.HealthCheckResult
+import team.themoment.datagsm.web.domain.serverstatus.service.impl.CheckServerHealthServiceImpl
+import team.themoment.datagsm.web.global.data.ServerHealthCheckEnvironment
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+class CheckServerHealthServiceTest :
+    DescribeSpec({
+
+        lateinit var serverHealthCheckClient: ServerHealthCheckClient
+        lateinit var serverStatusRecorder: ServerStatusRecorder
+        lateinit var checkServerHealthService: CheckServerHealthService
+
+        val environment =
+            ServerHealthCheckEnvironment(
+                urls =
+                    ServerHealthCheckEnvironment.Urls(
+                        web = "http://web/v1/health",
+                        openapi = "http://openapi/v1/health",
+                        oauthAuthorization = "http://authorization/v1/health",
+                        oauthUserinfo = "http://userinfo/v1/health",
+                    ),
+            )
+        val clock = Clock.fixed(Instant.parse("2026-12-05T05:02:00Z"), ZoneId.of("Asia/Seoul"))
+        val checkedAt = LocalDateTime.of(2026, 12, 5, 14, 2)
+
+        beforeEach {
+            serverHealthCheckClient = mockk()
+            serverStatusRecorder = mockk()
+            checkServerHealthService =
+                CheckServerHealthServiceImpl(serverHealthCheckClient, environment, serverStatusRecorder, clock)
+            every { serverHealthCheckClient.check(any()) } returns HealthCheckResult(success = true, responseTimeMs = 40L)
+            justRun { serverStatusRecorder.recordHealthCheck(any(), any(), any(), any()) }
+        }
+
+        describe("CheckServerHealthService 클래스의") {
+            describe("execute 메서드는") {
+                context("모든 서버가 응답할 때") {
+                    it("서버마다 설정된 URL로 확인하고 결과를 기록해야 한다") {
+                        // Given
+                        every { serverHealthCheckClient.check("http://openapi/v1/health") } returns
+                            HealthCheckResult(success = false, responseTimeMs = 3000L)
+
+                        // When
+                        checkServerHealthService.execute()
+
+                        // Then
+                        verify(exactly = 4) { serverHealthCheckClient.check(any()) }
+                        verify(exactly = 1) { serverStatusRecorder.recordHealthCheck(ServerType.WEB, true, 40L, checkedAt) }
+                        verify(exactly = 1) { serverStatusRecorder.recordHealthCheck(ServerType.OPENAPI, false, 3000L, checkedAt) }
+                    }
+                }
+
+                context("한 서버의 결과를 기록하다 예외가 발생할 때") {
+                    beforeEach {
+                        every { serverStatusRecorder.recordHealthCheck(ServerType.WEB, any(), any(), any()) } throws
+                            RuntimeException("DB down")
+                    }
+
+                    it("나머지 서버는 계속 확인해야 한다") {
+                        // When
+                        checkServerHealthService.execute()
+
+                        // Then
+                        verify(exactly = 1) { serverStatusRecorder.recordHealthCheck(ServerType.OAUTH_USERINFO, true, 40L, checkedAt) }
+                    }
+                }
+            }
+        }
+    })

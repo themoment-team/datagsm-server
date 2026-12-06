@@ -78,6 +78,14 @@ harness:
   github-app:
     id: ${HARNESS_APP_ID:}
     private-key: ${HARNESS_APP_PRIVATE_KEY:}
+server-status:
+  health-check:
+    timeout: 3s
+    urls:
+      web: ${WEB_HEALTH_CHECK_URL:http://localhost:8080/v1/health}
+      oauth-authorization: ${OAUTH_AUTHORIZATION_HEALTH_CHECK_URL:http://localhost:8081/v1/health}
+      openapi: ${OPENAPI_HEALTH_CHECK_URL:http://localhost:8082/v1/health}
+      oauth-userinfo: ${OAUTH_USERINFO_HEALTH_CHECK_URL:http://localhost:8083/v1/health}
 storage:
   project-icon:
     bucket: ${PROJECT_ICON_BUCKET:datagsm-assets}
