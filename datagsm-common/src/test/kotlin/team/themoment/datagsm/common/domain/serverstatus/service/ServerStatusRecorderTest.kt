@@ -59,6 +59,9 @@ class ServerStatusRecorderTest :
             every { serverHealthCheckJpaRepository.save(any()) } answers { firstArg() }
             every { serverLifecycleEventJpaRepository.save(any()) } answers { firstArg() }
             every { serverStatusChangeJpaRepository.save(any()) } answers { firstArg() }
+            every {
+                serverLifecycleEventJpaRepository.findTopByServerTypeAndOccurredAtLessThanEqualOrderByOccurredAtDescIdDesc(any(), any())
+            } returns null
         }
 
         describe("ServerStatusRecorder 클래스의") {
@@ -145,6 +148,78 @@ class ServerStatusRecorderTest :
                         // Then
                         checkSlot.captured.status shouldBe ServerStatus.OUTAGE
                         changeSlot.captured.currentStatus shouldBe ServerStatus.OUTAGE
+                    }
+                }
+
+                context("정상 종료 뒤 시작 기록 없이 1분이 지나 health 응답이 성공했을 때") {
+                    beforeEach {
+                        every {
+                            serverLifecycleEventJpaRepository.findTopByServerTypeAndOccurredAtLessThanEqualOrderByOccurredAtDescIdDesc(
+                                ServerType.OPENAPI,
+                                checkedAt,
+                            )
+                        } returns lifecycleEvent(ServerLifecycleEventType.STOPPED, checkedAt.minusMinutes(1))
+                        every {
+                            serverStatusChangeJpaRepository.findTopByServerTypeOrderByChangedAtDescIdDesc(ServerType.OPENAPI)
+                        } returns statusChange(ServerStatus.OPERATIONAL, checkedAt.minusHours(1))
+                    }
+
+                    it("유실된 시작 기록을 확인 시각으로 남겨 배포 중을 끝내야 한다") {
+                        // Given
+                        val eventSlot = slot<ServerLifecycleEventJpaEntity>()
+                        every { serverLifecycleEventJpaRepository.save(capture(eventSlot)) } answers { firstArg() }
+
+                        // When
+                        serverStatusRecorder.recordHealthCheck(ServerType.OPENAPI, true, 45L, checkedAt)
+
+                        // Then
+                        eventSlot.captured.serverType shouldBe ServerType.OPENAPI
+                        eventSlot.captured.eventType shouldBe ServerLifecycleEventType.STARTED
+                        eventSlot.captured.occurredAt shouldBe checkedAt
+                    }
+                }
+
+                context("정상 종료 직후 health 응답이 성공했을 때") {
+                    beforeEach {
+                        every {
+                            serverLifecycleEventJpaRepository.findTopByServerTypeAndOccurredAtLessThanEqualOrderByOccurredAtDescIdDesc(
+                                ServerType.OPENAPI,
+                                checkedAt,
+                            )
+                        } returns lifecycleEvent(ServerLifecycleEventType.STOPPED, checkedAt.minusSeconds(59))
+                        every {
+                            serverStatusChangeJpaRepository.findTopByServerTypeOrderByChangedAtDescIdDesc(ServerType.OPENAPI)
+                        } returns statusChange(ServerStatus.OPERATIONAL, checkedAt.minusHours(1))
+                    }
+
+                    it("꺼지는 중인 서버의 응답일 수 있으므로 시작 기록을 남기지 않아야 한다") {
+                        // When
+                        serverStatusRecorder.recordHealthCheck(ServerType.OPENAPI, true, 45L, checkedAt)
+
+                        // Then
+                        verify(exactly = 0) { serverLifecycleEventJpaRepository.save(any()) }
+                    }
+                }
+
+                context("마지막 기록이 시작이고 health 응답이 성공했을 때") {
+                    beforeEach {
+                        every {
+                            serverLifecycleEventJpaRepository.findTopByServerTypeAndOccurredAtLessThanEqualOrderByOccurredAtDescIdDesc(
+                                ServerType.OPENAPI,
+                                checkedAt,
+                            )
+                        } returns lifecycleEvent(ServerLifecycleEventType.STARTED, checkedAt.minusDays(1))
+                        every {
+                            serverStatusChangeJpaRepository.findTopByServerTypeOrderByChangedAtDescIdDesc(ServerType.OPENAPI)
+                        } returns statusChange(ServerStatus.OPERATIONAL, checkedAt.minusHours(1))
+                    }
+
+                    it("시작 기록을 중복으로 남기지 않아야 한다") {
+                        // When
+                        serverStatusRecorder.recordHealthCheck(ServerType.OPENAPI, true, 45L, checkedAt)
+
+                        // Then
+                        verify(exactly = 0) { serverLifecycleEventJpaRepository.save(any()) }
                     }
                 }
 

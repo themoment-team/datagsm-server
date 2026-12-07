@@ -12,6 +12,7 @@ import team.themoment.datagsm.common.domain.serverstatus.repository.ServerHealth
 import team.themoment.datagsm.common.domain.serverstatus.repository.ServerLifecycleEventJpaRepository
 import team.themoment.datagsm.common.domain.serverstatus.repository.ServerStatusChangeJpaRepository
 import team.themoment.datagsm.common.domain.serverstatus.service.ServerStatusRecorder
+import team.themoment.sdk.logging.logger.logger
 import java.time.LocalDateTime
 
 @Service
@@ -26,13 +27,7 @@ class ServerStatusRecorderImpl(
         eventType: ServerLifecycleEventType,
         occurredAt: LocalDateTime,
     ) {
-        serverLifecycleEventJpaRepository.save(
-            ServerLifecycleEventJpaEntity().apply {
-                this.serverType = serverType
-                this.eventType = eventType
-                this.occurredAt = occurredAt
-            },
-        )
+        saveLifecycleEvent(serverType, eventType, occurredAt)
         val status =
             when (eventType) {
                 ServerLifecycleEventType.STARTED -> ServerStatus.OPERATIONAL
@@ -57,7 +52,24 @@ class ServerStatusRecorderImpl(
                 this.checkedAt = checkedAt
             },
         )
+        if (success) recoverMissingStart(serverType, checkedAt)
         recordStatusChange(serverType, status, checkedAt)
+    }
+
+    // 시작 기록이 유실되면 배포 중이 끝나지 않으므로, 종료 뒤 응답이 성공하면 시작 기록을 대신 남긴다.
+    // 종료 직후의 성공은 꺼지는 중인 서버의 응답일 수 있어 제외한다.
+    private fun recoverMissingStart(
+        serverType: ServerType,
+        checkedAt: LocalDateTime,
+    ) {
+        val latestEvent = findLatestEvent(serverType, checkedAt) ?: return
+        if (latestEvent.eventType != ServerLifecycleEventType.STOPPED ||
+            latestEvent.occurredAt.isAfter(checkedAt.minusSeconds(SHUTDOWN_GRACE_SECONDS))
+        ) {
+            return
+        }
+        saveLifecycleEvent(serverType, ServerLifecycleEventType.STARTED, checkedAt)
+        logger().warn("Recovered missing start event for {}", serverType)
     }
 
     // 정상 종료 기록이 남은 뒤의 응답 실패는 배포로 본다. 종료 기록 없이 실패하면 장애다.
@@ -65,12 +77,31 @@ class ServerStatusRecorderImpl(
         serverType: ServerType,
         checkedAt: LocalDateTime,
     ): ServerStatus {
-        val latestEvent =
-            serverLifecycleEventJpaRepository.findTopByServerTypeAndOccurredAtLessThanEqualOrderByOccurredAtDescIdDesc(
-                serverType,
-                checkedAt,
-            )
+        val latestEvent = findLatestEvent(serverType, checkedAt)
         return if (latestEvent?.eventType == ServerLifecycleEventType.STOPPED) ServerStatus.DEPLOYING else ServerStatus.OUTAGE
+    }
+
+    private fun findLatestEvent(
+        serverType: ServerType,
+        checkedAt: LocalDateTime,
+    ): ServerLifecycleEventJpaEntity? =
+        serverLifecycleEventJpaRepository.findTopByServerTypeAndOccurredAtLessThanEqualOrderByOccurredAtDescIdDesc(
+            serverType,
+            checkedAt,
+        )
+
+    private fun saveLifecycleEvent(
+        serverType: ServerType,
+        eventType: ServerLifecycleEventType,
+        occurredAt: LocalDateTime,
+    ) {
+        serverLifecycleEventJpaRepository.save(
+            ServerLifecycleEventJpaEntity().apply {
+                this.serverType = serverType
+                this.eventType = eventType
+                this.occurredAt = occurredAt
+            },
+        )
     }
 
     // 확인을 시작한 뒤 시작·종료 기록이 먼저 저장됐다면, 늦게 끝난 확인 결과로 더 최신 상태를 덮어쓰지 않는다.
@@ -91,5 +122,9 @@ class ServerStatusRecorderImpl(
                 this.changedAt = changedAt
             },
         )
+    }
+
+    companion object {
+        private const val SHUTDOWN_GRACE_SECONDS = 60L
     }
 }
