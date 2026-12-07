@@ -54,7 +54,7 @@ class QueryServerIncidentServiceTest :
                             )
                     }
 
-                    it("장애 시작부터 다음 상태 변경까지를 최근 순으로 돌려줘야 한다") {
+                    it("장애 시작부터 정상으로 돌아올 때까지를 최근 순으로 돌려줘야 한다") {
                         // When
                         val result = queryServerIncidentService.execute(QueryServerIncidentReqDto())
 
@@ -73,6 +73,43 @@ class QueryServerIncidentServiceTest :
                         ended.endedAt shouldBe now.minusMinutes(20)
                         ended.durationSeconds shouldBe 2280L
                         ended.ongoing shouldBe false
+                    }
+                }
+
+                context("장애 중에 재배포했지만 바로 복구되지 않았을 때") {
+                    val changesBeforeRecovery =
+                        listOf(
+                            change(ServerType.OPENAPI, ServerStatus.OUTAGE, now.minusMinutes(60)),
+                            change(ServerType.OPENAPI, ServerStatus.DEPLOYING, now.minusMinutes(40)),
+                            change(ServerType.OPENAPI, ServerStatus.OUTAGE, now.minusMinutes(30)),
+                        )
+
+                    it("정상으로 돌아오기 전에는 진행 중인 장애 하나로 돌려줘야 한다") {
+                        // Given
+                        every { serverStatusChangeJpaRepository.findAllChangedSince(any()) } returns changesBeforeRecovery
+
+                        // When
+                        val result = queryServerIncidentService.execute(QueryServerIncidentReqDto())
+
+                        // Then
+                        result.incidents shouldHaveSize 1
+                        result.incidents[0].startedAt shouldBe now.minusMinutes(60)
+                        result.incidents[0].ongoing shouldBe true
+                        result.incidents[0].durationSeconds shouldBe 3600L
+                    }
+
+                    it("정상으로 돌아온 시각을 장애 종료 시각으로 돌려줘야 한다") {
+                        // Given
+                        every { serverStatusChangeJpaRepository.findAllChangedSince(any()) } returns
+                            changesBeforeRecovery + change(ServerType.OPENAPI, ServerStatus.OPERATIONAL, now.minusMinutes(10))
+
+                        // When
+                        val result = queryServerIncidentService.execute(QueryServerIncidentReqDto())
+
+                        // Then
+                        result.incidents shouldHaveSize 1
+                        result.incidents[0].endedAt shouldBe now.minusMinutes(10)
+                        result.incidents[0].durationSeconds shouldBe 3000L
                     }
                 }
 

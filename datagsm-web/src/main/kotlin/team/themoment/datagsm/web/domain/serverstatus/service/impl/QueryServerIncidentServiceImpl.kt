@@ -18,7 +18,8 @@ class QueryServerIncidentServiceImpl(
     private val serverStatusChangeJpaRepository: ServerStatusChangeJpaRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : QueryServerIncidentService {
-    // 장애로 바뀐 기록부터 같은 서버의 다음 상태 변경까지를 한 번의 장애로 본다.
+    // 장애로 바뀐 기록부터 같은 서버가 정상으로 돌아올 때까지를 한 번의 장애로 본다.
+    // 장애 중에 재배포해도 정상으로 돌아오기 전에는 장애가 끝나지 않는다.
     @Transactional(readOnly = true)
     override fun execute(queryReq: QueryServerIncidentReqDto): ServerIncidentListResDto {
         val now = LocalDateTime.now(clock)
@@ -31,8 +32,13 @@ class QueryServerIncidentServiceImpl(
             changesByServer
                 .flatMap { (serverType, changes) ->
                     changes.mapIndexedNotNull { index, change ->
-                        if (change.currentStatus != ServerStatus.OUTAGE) return@mapIndexedNotNull null
-                        val endedAt = changes.getOrNull(index + 1)?.changedAt
+                        val alreadyInOutage =
+                            changes
+                                .subList(0, index)
+                                .takeLastWhile { it.currentStatus != ServerStatus.OPERATIONAL }
+                                .any { it.currentStatus == ServerStatus.OUTAGE }
+                        if (change.currentStatus != ServerStatus.OUTAGE || alreadyInOutage) return@mapIndexedNotNull null
+                        val endedAt = changes.drop(index + 1).find { it.currentStatus == ServerStatus.OPERATIONAL }?.changedAt
                         ServerIncidentResDto(
                             serverType = serverType,
                             serverName = serverType.displayName,
