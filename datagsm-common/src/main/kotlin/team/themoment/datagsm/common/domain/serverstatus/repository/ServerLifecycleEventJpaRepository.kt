@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import team.themoment.datagsm.common.domain.serverstatus.entity.ServerLifecycleEventJpaEntity
+import team.themoment.datagsm.common.domain.serverstatus.entity.constant.ServerLifecycleEventType
 import team.themoment.datagsm.common.domain.serverstatus.entity.constant.ServerType
 import java.time.LocalDateTime
 
@@ -20,6 +21,13 @@ interface ServerLifecycleEventJpaRepository : JpaRepository<ServerLifecycleEvent
         serverType: ServerType,
         occurredAt: LocalDateTime,
     ): ServerLifecycleEventJpaEntity?
+
+    fun existsByServerTypeAndEventTypeAndOccurredAtBetween(
+        serverType: ServerType,
+        eventType: ServerLifecycleEventType,
+        from: LocalDateTime,
+        to: LocalDateTime,
+    ): Boolean
 
     @Query(
         "SELECT e FROM ServerLifecycleEventJpaEntity e " +

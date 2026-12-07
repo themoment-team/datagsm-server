@@ -42,7 +42,7 @@ class CheckServerHealthServiceTest :
             checkServerHealthService =
                 CheckServerHealthServiceImpl(serverHealthCheckClient, environment, serverStatusRecorder, clock)
             every { serverHealthCheckClient.check(any()) } returns HealthCheckResult(success = true, responseTimeMs = 40L)
-            justRun { serverStatusRecorder.recordHealthCheck(any(), any(), any(), any()) }
+            justRun { serverStatusRecorder.recordHealthCheck(any(), any(), any(), any(), any()) }
         }
 
         describe("CheckServerHealthService 클래스의") {
@@ -58,14 +58,46 @@ class CheckServerHealthServiceTest :
 
                         // Then
                         verify(exactly = 4) { serverHealthCheckClient.check(any()) }
-                        verify(exactly = 1) { serverStatusRecorder.recordHealthCheck(ServerType.WEB, true, 40L, checkedAt) }
-                        verify(exactly = 1) { serverStatusRecorder.recordHealthCheck(ServerType.OPENAPI, false, 3000L, checkedAt) }
+                        verify(exactly = 1) { serverStatusRecorder.recordHealthCheck(ServerType.WEB, true, 40L, checkedAt, checkedAt) }
+                        verify(
+                            exactly = 1,
+                        ) { serverStatusRecorder.recordHealthCheck(ServerType.OPENAPI, false, 3000L, checkedAt, checkedAt) }
+                    }
+                }
+
+                context("health 호출에 시간이 걸릴 때") {
+                    it("호출 전 시각을 checkedAt, 호출 후 시각을 finishedAt으로 전달해야 한다") {
+                        // Given
+                        var now = clock.instant()
+                        val tickingClock = mockk<Clock>()
+                        every { tickingClock.zone } returns clock.zone
+                        every { tickingClock.instant() } answers { now }
+                        every { serverHealthCheckClient.check(any()) } answers {
+                            now = now.plusSeconds(3)
+                            HealthCheckResult(success = false, responseTimeMs = 3000L)
+                        }
+                        val service =
+                            CheckServerHealthServiceImpl(serverHealthCheckClient, environment, serverStatusRecorder, tickingClock)
+
+                        // When
+                        service.execute()
+
+                        // Then
+                        verify(exactly = 1) {
+                            serverStatusRecorder.recordHealthCheck(
+                                ServerType.WEB,
+                                false,
+                                3000L,
+                                checkedAt,
+                                checkedAt.plusSeconds(3),
+                            )
+                        }
                     }
                 }
 
                 context("한 서버의 결과를 기록하다 예외가 발생할 때") {
                     beforeEach {
-                        every { serverStatusRecorder.recordHealthCheck(ServerType.WEB, any(), any(), any()) } throws
+                        every { serverStatusRecorder.recordHealthCheck(ServerType.WEB, any(), any(), any(), any()) } throws
                             RuntimeException("DB down")
                     }
 
@@ -74,7 +106,9 @@ class CheckServerHealthServiceTest :
                         checkServerHealthService.execute()
 
                         // Then
-                        verify(exactly = 1) { serverStatusRecorder.recordHealthCheck(ServerType.OAUTH_USERINFO, true, 40L, checkedAt) }
+                        verify(
+                            exactly = 1,
+                        ) { serverStatusRecorder.recordHealthCheck(ServerType.OAUTH_USERINFO, true, 40L, checkedAt, checkedAt) }
                     }
                 }
             }

@@ -23,7 +23,8 @@ class CheckServerHealthServiceImpl(
             try {
                 val checkedAt = LocalDateTime.now(clock)
                 val result = serverHealthCheckClient.check(serverHealthCheckEnvironment.urls.of(serverType))
-                serverStatusRecorder.recordHealthCheck(serverType, result.success, result.responseTimeMs, checkedAt)
+                val finishedAt = LocalDateTime.now(clock)
+                serverStatusRecorder.recordHealthCheck(serverType, result.success, result.responseTimeMs, checkedAt, finishedAt)
             } catch (e: Exception) {
                 logger().error("Failed to record health check for {}", serverType, e)
             }

@@ -16,5 +16,6 @@ interface ServerStatusRecorder {
         success: Boolean,
         responseTimeMs: Long?,
         checkedAt: LocalDateTime,
+        finishedAt: LocalDateTime,
     )
 }

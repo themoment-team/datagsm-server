@@ -42,8 +42,9 @@ class ServerStatusRecorderImpl(
         success: Boolean,
         responseTimeMs: Long?,
         checkedAt: LocalDateTime,
+        finishedAt: LocalDateTime,
     ) {
-        val status = if (success) ServerStatus.OPERATIONAL else resolveFailureStatus(serverType, checkedAt)
+        val status = if (success) ServerStatus.OPERATIONAL else resolveFailureStatus(serverType, checkedAt, finishedAt)
         serverHealthCheckJpaRepository.save(
             ServerHealthCheckJpaEntity().apply {
                 this.serverType = serverType
@@ -72,13 +73,22 @@ class ServerStatusRecorderImpl(
         logger().warn("Recovered missing start event for {}", serverType)
     }
 
-    // 정상 종료 기록이 남은 뒤의 응답 실패는 배포로 본다. 종료 기록 없이 실패하면 장애다.
+    // 확인을 시작할 때 이미 정상 종료됐거나 확인 도중 정상 종료됐다면 배포로 본다. 종료 기록 없이 실패하면 장애다.
+    // finishedAt까지의 마지막 기록만 보면 확인 도중 시작된 서버의 실패를 장애로 오판하므로 두 조건을 따로 본다.
     private fun resolveFailureStatus(
         serverType: ServerType,
         checkedAt: LocalDateTime,
+        finishedAt: LocalDateTime,
     ): ServerStatus {
-        val latestEvent = findLatestEvent(serverType, checkedAt)
-        return if (latestEvent?.eventType == ServerLifecycleEventType.STOPPED) ServerStatus.DEPLOYING else ServerStatus.OUTAGE
+        val stopped =
+            findLatestEvent(serverType, checkedAt)?.eventType == ServerLifecycleEventType.STOPPED ||
+                serverLifecycleEventJpaRepository.existsByServerTypeAndEventTypeAndOccurredAtBetween(
+                    serverType,
+                    ServerLifecycleEventType.STOPPED,
+                    checkedAt,
+                    finishedAt,
+                )
+        return if (stopped) ServerStatus.DEPLOYING else ServerStatus.OUTAGE
     }
 
     private fun findLatestEvent(
