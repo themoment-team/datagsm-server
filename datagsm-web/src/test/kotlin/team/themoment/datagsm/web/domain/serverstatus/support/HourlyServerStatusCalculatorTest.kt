@@ -116,10 +116,28 @@ class HourlyServerStatusCalculatorTest :
                     }
                 }
 
-                context("정상 종료 뒤 아직 재시작 기록이 없을 때") {
-                    it("이후 시간도 배포 중으로 계산해야 한다") {
+                context("정상 종료 뒤 배포 제한 시간이 지나도 재시작 기록이 없을 때") {
+                    it("제한 시간까지만 배포 중으로 계산해야 한다") {
                         // Given
-                        val events = listOf(event(ServerLifecycleEventType.STOPPED, from.minusHours(3)))
+                        val events = listOf(event(ServerLifecycleEventType.STOPPED, from.plusMinutes(5)))
+
+                        // When
+                        val result = HourlyServerStatusCalculator.calculate(from, from.plusHours(2), now, emptyList(), events)
+
+                        // Then
+                        result.map { it.hourStart to it.status } shouldBe listOf(from to ServerStatus.DEPLOYING)
+                    }
+                }
+
+                context("시작 기록이 유실된 뒤 다시 배포했을 때") {
+                    it("나중 배포도 배포 중으로 계산해야 한다") {
+                        // Given
+                        val events =
+                            listOf(
+                                event(ServerLifecycleEventType.STOPPED, from.minusDays(1)),
+                                event(ServerLifecycleEventType.STOPPED, from.plusMinutes(5)),
+                                event(ServerLifecycleEventType.STARTED, from.plusMinutes(7)),
+                            )
 
                         // When
                         val result = HourlyServerStatusCalculator.calculate(from, to, now, emptyList(), events)
@@ -178,22 +196,22 @@ class HourlyServerStatusCalculatorTest :
                     }
                 }
 
-                context("배포가 끝나지 않은 채 매일 꺼지는 시간을 지났을 때") {
-                    it("꺼진 시간만 배포 중에서 빼야 한다") {
+                context("매일 꺼지는 시간 직전에 배포를 시작했을 때") {
+                    it("꺼지는 시간은 배포 중으로 계산하지 않아야 한다") {
                         // Given
                         val midnight = from.toLocalDate().atStartOfDay()
                         val events =
                             listOf(
-                                event(ServerLifecycleEventType.STOPPED, midnight.plusHours(1).plusMinutes(30)),
-                                event(ServerLifecycleEventType.STARTED, midnight.plusHours(9).plusMinutes(30)),
+                                event(ServerLifecycleEventType.STOPPED, midnight.plusHours(1).plusMinutes(55)),
+                                event(ServerLifecycleEventType.STARTED, midnight.plusHours(8).plusMinutes(2)),
                             )
 
                         // When
-                        val result = HourlyServerStatusCalculator.calculate(midnight, midnight.plusHours(11), now, emptyList(), events)
+                        val result = HourlyServerStatusCalculator.calculate(midnight, midnight.plusHours(9), now, emptyList(), events)
 
                         // Then
                         result.map { it.hourStart.hour to it.status } shouldBe
-                            listOf(1, 8, 9).map { it to ServerStatus.DEPLOYING }
+                            listOf(1 to ServerStatus.DEPLOYING, 8 to ServerStatus.OPERATIONAL)
                     }
                 }
 

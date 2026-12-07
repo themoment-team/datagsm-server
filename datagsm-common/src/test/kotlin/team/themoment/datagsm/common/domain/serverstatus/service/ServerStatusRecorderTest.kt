@@ -360,6 +360,37 @@ class ServerStatusRecorderTest :
                     }
                 }
 
+                context("정상 종료 뒤 배포 제한 시간이 지나도 health 응답이 실패할 때") {
+                    beforeEach {
+                        every {
+                            serverStatusChangeJpaRepository.findTopByServerTypeOrderByChangedAtDescIdDesc(ServerType.OPENAPI)
+                        } returns statusChange(ServerStatus.DEPLOYING, checkedAt.minusMinutes(10))
+                    }
+
+                    it("제한 시간 전에는 배포 중, 그 뒤에는 장애로 기록해야 한다") {
+                        listOf(9L to ServerStatus.DEPLOYING, 10L to ServerStatus.OUTAGE).forEach { (minutes, expected) ->
+                            // Given
+                            val checkSlot = slot<ServerHealthCheckJpaEntity>()
+                            every { serverHealthCheckJpaRepository.save(capture(checkSlot)) } answers { firstArg() }
+                            every {
+                                serverLifecycleEventJpaRepository.findTopByServerTypeAndOccurredAtLessThanEqualOrderByOccurredAtDescIdDesc(
+                                    ServerType.OPENAPI,
+                                    checkedAt,
+                                )
+                            } returns lifecycleEvent(ServerLifecycleEventType.STOPPED, checkedAt.minusMinutes(minutes))
+
+                            // When
+                            serverStatusRecorder.recordHealthCheck(ServerType.OPENAPI, false, 3000L, checkedAt, finishedAt)
+
+                            // Then
+                            checkSlot.captured.status shouldBe expected
+                        }
+                        verify(exactly = 1) {
+                            serverStatusChangeJpaRepository.save(match { it.currentStatus == ServerStatus.OUTAGE })
+                        }
+                    }
+                }
+
                 context("정상 종료 직후 health 응답이 성공했을 때") {
                     beforeEach {
                         every {

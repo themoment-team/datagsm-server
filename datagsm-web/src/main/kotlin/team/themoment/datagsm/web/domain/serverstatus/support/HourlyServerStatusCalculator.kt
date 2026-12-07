@@ -2,6 +2,7 @@ package team.themoment.datagsm.web.domain.serverstatus.support
 
 import team.themoment.datagsm.common.domain.serverstatus.entity.ServerHealthCheckJpaEntity
 import team.themoment.datagsm.common.domain.serverstatus.entity.ServerLifecycleEventJpaEntity
+import team.themoment.datagsm.common.domain.serverstatus.entity.constant.ServerDeployment
 import team.themoment.datagsm.common.domain.serverstatus.entity.constant.ServerLifecycleEventType
 import team.themoment.datagsm.common.domain.serverstatus.entity.constant.ServerPlannedDowntime
 import team.themoment.datagsm.common.domain.serverstatus.entity.constant.ServerStatus
@@ -56,13 +57,7 @@ object HourlyServerStatusCalculator {
     ): HourlyServerStatus? {
         val hourEnd = hourStart.plusHours(1)
         val statuses = hourChecks.map { it.status }.toMutableSet()
-        // 매일 꺼지는 시간은 배포 구간에서 뺀다.
-        val downtimeStart = ServerPlannedDowntime.startOf(hourStart.toLocalDate())
-        val downtimeEnd = ServerPlannedDowntime.endOf(hourStart.toLocalDate())
-        if (deployPeriods.any {
-                it.overlaps(hourStart, minOf(hourEnd, downtimeStart)) || it.overlaps(maxOf(hourStart, downtimeEnd), hourEnd)
-            }
-        ) {
+        if (deployPeriods.any { it.overlaps(hourStart, hourEnd) }) {
             statuses += ServerStatus.DEPLOYING
         }
         // 확인 기록이 없어도 그 시간에 서버가 시작됐다면 가동 중이었다고 본다.
@@ -85,25 +80,19 @@ object HourlyServerStatusCalculator {
         )
     }
 
-    // 정상 종료(STOPPED) 뒤 다시 시작(STARTED)될 때까지를 배포 구간으로 본다. 아직 시작되지 않았다면 now까지다.
-    // 매일 꺼지는 시간의 종료는 배포를 시작한 것이 아니다. 그때까지 서버가 켜져 있었으므로 앞선 배포 구간도 끝난 것으로 본다.
+    // 정상 종료(STOPPED) 뒤 다음 기록까지를 배포 구간으로 보되, 배포 제한 시간을 넘긴 시간은 넣지 않는다.
+    // 매일 꺼지는 시간의 종료는 배포가 아니다.
     private fun deployPeriodsOf(
         sortedEvents: List<ServerLifecycleEventJpaEntity>,
         now: LocalDateTime,
-    ): List<DeployPeriod> {
-        val periods = mutableListOf<DeployPeriod>()
-        var stoppedAt: LocalDateTime? = null
-        sortedEvents.forEach { event ->
-            if (event.eventType == ServerLifecycleEventType.STOPPED && !ServerPlannedDowntime.isPlannedStop(event.occurredAt)) {
-                if (stoppedAt == null) stoppedAt = event.occurredAt
-            } else {
-                stoppedAt?.let { periods += DeployPeriod(it, event.occurredAt) }
-                stoppedAt = null
+    ): List<DeployPeriod> =
+        sortedEvents.mapIndexedNotNull { index, event ->
+            if (event.eventType != ServerLifecycleEventType.STOPPED || ServerPlannedDowntime.isPlannedStop(event.occurredAt)) {
+                return@mapIndexedNotNull null
             }
+            val nextEventAt = sortedEvents.getOrNull(index + 1)?.occurredAt ?: now
+            DeployPeriod(event.occurredAt, minOf(nextEventAt, ServerDeployment.deadlineOf(event.occurredAt)))
         }
-        stoppedAt?.let { periods += DeployPeriod(it, now) }
-        return periods
-    }
 
     private fun LocalDateTime.isWithin(
         start: LocalDateTime,
@@ -117,6 +106,6 @@ object HourlyServerStatusCalculator {
         fun overlaps(
             rangeStart: LocalDateTime,
             rangeEnd: LocalDateTime,
-        ): Boolean = rangeStart.isBefore(rangeEnd) && start.isBefore(rangeEnd) && end.isAfter(rangeStart)
+        ): Boolean = start.isBefore(rangeEnd) && end.isAfter(rangeStart)
     }
 }

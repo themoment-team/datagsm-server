@@ -5,6 +5,7 @@ import org.springframework.transaction.annotation.Transactional
 import team.themoment.datagsm.common.domain.serverstatus.entity.ServerHealthCheckJpaEntity
 import team.themoment.datagsm.common.domain.serverstatus.entity.ServerLifecycleEventJpaEntity
 import team.themoment.datagsm.common.domain.serverstatus.entity.ServerStatusChangeJpaEntity
+import team.themoment.datagsm.common.domain.serverstatus.entity.constant.ServerDeployment
 import team.themoment.datagsm.common.domain.serverstatus.entity.constant.ServerLifecycleEventType
 import team.themoment.datagsm.common.domain.serverstatus.entity.constant.ServerPlannedDowntime
 import team.themoment.datagsm.common.domain.serverstatus.entity.constant.ServerStatus
@@ -78,7 +79,7 @@ class ServerStatusRecorderImpl(
 
     // 확인을 시작할 때 이미 정상 종료됐거나 확인 도중 정상 종료됐다면 배포로 본다. 종료 기록 없이 실패하면 장애다.
     // finishedAt까지의 마지막 기록만 보면 확인 도중 시작된 서버의 실패를 장애로 오판하므로 두 조건을 따로 본다.
-    // 매일 꺼지는 시간에 종료된 서버는 그 시간 동안 기록하지 않고(null), 시간이 지나도 켜지지 않으면 장애로 본다.
+    // 매일 꺼지는 시간에는 종료된 서버를 기록하지 않는다(null). 배포 제한 시간이 지나도 켜지지 않은 서버는 장애로 본다.
     private fun resolveFailureStatus(
         serverType: ServerType,
         checkedAt: LocalDateTime,
@@ -96,8 +97,9 @@ class ServerStatusRecorderImpl(
             stopBeforeCheck == null && !stoppedDuringCheck -> ServerStatus.OUTAGE
             ServerPlannedDowntime.contains(checkedAt) -> null
             stoppedDuringCheck -> ServerStatus.DEPLOYING
-            stopBeforeCheck != null && ServerPlannedDowntime.isPlannedStop(stopBeforeCheck.occurredAt) -> ServerStatus.OUTAGE
-            else -> ServerStatus.DEPLOYING
+            stopBeforeCheck != null && checkedAt.isBefore(ServerDeployment.deadlineOf(stopBeforeCheck.occurredAt)) ->
+                ServerStatus.DEPLOYING
+            else -> ServerStatus.OUTAGE
         }
     }
 

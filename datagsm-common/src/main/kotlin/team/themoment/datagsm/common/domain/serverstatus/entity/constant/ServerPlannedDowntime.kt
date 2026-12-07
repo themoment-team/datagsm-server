@@ -16,8 +16,6 @@ object ServerPlannedDowntime {
 
     fun startOf(date: LocalDate): LocalDateTime = date.atTime(STOP_FROM)
 
-    fun endOf(date: LocalDate): LocalDateTime = date.atTime(STARTED_BY)
-
     fun contains(dateTime: LocalDateTime): Boolean = dateTime.toLocalTime() in STOP_FROM..<STARTED_BY
 
     fun isPlannedStop(stoppedAt: LocalDateTime): Boolean = stoppedAt.toLocalTime() in STOP_FROM..<START_FROM
