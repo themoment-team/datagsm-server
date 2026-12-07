@@ -160,6 +160,43 @@ class HourlyServerStatusCalculatorTest :
                     }
                 }
 
+                context("매일 정해진 시각에 꺼졌다가 다시 켜졌을 때") {
+                    it("꺼진 시간은 결과에서 빼고 켜진 시간은 정상으로 계산해야 한다") {
+                        // Given
+                        val midnight = from.toLocalDate().atStartOfDay()
+                        val events =
+                            listOf(
+                                event(ServerLifecycleEventType.STOPPED, midnight.plusHours(2).plusSeconds(20)),
+                                event(ServerLifecycleEventType.STARTED, midnight.plusHours(8).plusMinutes(2)),
+                            )
+
+                        // When
+                        val result = HourlyServerStatusCalculator.calculate(midnight, midnight.plusHours(9), now, emptyList(), events)
+
+                        // Then
+                        result.map { it.hourStart.hour to it.status } shouldBe listOf(8 to ServerStatus.OPERATIONAL)
+                    }
+                }
+
+                context("배포가 끝나지 않은 채 매일 꺼지는 시간을 지났을 때") {
+                    it("꺼진 시간만 배포 중에서 빼야 한다") {
+                        // Given
+                        val midnight = from.toLocalDate().atStartOfDay()
+                        val events =
+                            listOf(
+                                event(ServerLifecycleEventType.STOPPED, midnight.plusHours(1).plusMinutes(30)),
+                                event(ServerLifecycleEventType.STARTED, midnight.plusHours(9).plusMinutes(30)),
+                            )
+
+                        // When
+                        val result = HourlyServerStatusCalculator.calculate(midnight, midnight.plusHours(11), now, emptyList(), events)
+
+                        // Then
+                        result.map { it.hourStart.hour to it.status } shouldBe
+                            listOf(1, 8, 9).map { it to ServerStatus.DEPLOYING }
+                    }
+                }
+
                 context("여러 시간과 여러 서버를 함께 계산할 때") {
                     it("서버와 시간마다 따로 계산해야 한다") {
                         // Given

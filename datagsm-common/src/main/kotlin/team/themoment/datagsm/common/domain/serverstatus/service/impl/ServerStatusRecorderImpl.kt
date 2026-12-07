@@ -6,6 +6,7 @@ import team.themoment.datagsm.common.domain.serverstatus.entity.ServerHealthChec
 import team.themoment.datagsm.common.domain.serverstatus.entity.ServerLifecycleEventJpaEntity
 import team.themoment.datagsm.common.domain.serverstatus.entity.ServerStatusChangeJpaEntity
 import team.themoment.datagsm.common.domain.serverstatus.entity.constant.ServerLifecycleEventType
+import team.themoment.datagsm.common.domain.serverstatus.entity.constant.ServerPlannedDowntime
 import team.themoment.datagsm.common.domain.serverstatus.entity.constant.ServerStatus
 import team.themoment.datagsm.common.domain.serverstatus.entity.constant.ServerType
 import team.themoment.datagsm.common.domain.serverstatus.repository.ServerHealthCheckJpaRepository
@@ -28,6 +29,7 @@ class ServerStatusRecorderImpl(
         occurredAt: LocalDateTime,
     ) {
         saveLifecycleEvent(serverType, eventType, occurredAt)
+        if (eventType == ServerLifecycleEventType.STOPPED && ServerPlannedDowntime.isPlannedStop(occurredAt)) return
         val status =
             when (eventType) {
                 ServerLifecycleEventType.STARTED -> ServerStatus.OPERATIONAL
@@ -44,7 +46,8 @@ class ServerStatusRecorderImpl(
         checkedAt: LocalDateTime,
         finishedAt: LocalDateTime,
     ) {
-        val status = if (success) ServerStatus.OPERATIONAL else resolveFailureStatus(serverType, checkedAt, finishedAt)
+        val status =
+            if (success) ServerStatus.OPERATIONAL else resolveFailureStatus(serverType, checkedAt, finishedAt) ?: return
         serverHealthCheckJpaRepository.save(
             ServerHealthCheckJpaEntity().apply {
                 this.serverType = serverType
@@ -75,20 +78,27 @@ class ServerStatusRecorderImpl(
 
     // 확인을 시작할 때 이미 정상 종료됐거나 확인 도중 정상 종료됐다면 배포로 본다. 종료 기록 없이 실패하면 장애다.
     // finishedAt까지의 마지막 기록만 보면 확인 도중 시작된 서버의 실패를 장애로 오판하므로 두 조건을 따로 본다.
+    // 매일 꺼지는 시간에 종료된 서버는 그 시간 동안 기록하지 않고(null), 시간이 지나도 켜지지 않으면 장애로 본다.
     private fun resolveFailureStatus(
         serverType: ServerType,
         checkedAt: LocalDateTime,
         finishedAt: LocalDateTime,
-    ): ServerStatus {
-        val stopped =
-            findLatestEvent(serverType, checkedAt)?.eventType == ServerLifecycleEventType.STOPPED ||
-                serverLifecycleEventJpaRepository.existsByServerTypeAndEventTypeAndOccurredAtBetween(
-                    serverType,
-                    ServerLifecycleEventType.STOPPED,
-                    checkedAt,
-                    finishedAt,
-                )
-        return if (stopped) ServerStatus.DEPLOYING else ServerStatus.OUTAGE
+    ): ServerStatus? {
+        val stopBeforeCheck = findLatestEvent(serverType, checkedAt)?.takeIf { it.eventType == ServerLifecycleEventType.STOPPED }
+        val stoppedDuringCheck =
+            serverLifecycleEventJpaRepository.existsByServerTypeAndEventTypeAndOccurredAtBetween(
+                serverType,
+                ServerLifecycleEventType.STOPPED,
+                checkedAt,
+                finishedAt,
+            )
+        return when {
+            stopBeforeCheck == null && !stoppedDuringCheck -> ServerStatus.OUTAGE
+            ServerPlannedDowntime.contains(checkedAt) -> null
+            stoppedDuringCheck -> ServerStatus.DEPLOYING
+            stopBeforeCheck != null && ServerPlannedDowntime.isPlannedStop(stopBeforeCheck.occurredAt) -> ServerStatus.OUTAGE
+            else -> ServerStatus.DEPLOYING
+        }
     }
 
     private fun findLatestEvent(

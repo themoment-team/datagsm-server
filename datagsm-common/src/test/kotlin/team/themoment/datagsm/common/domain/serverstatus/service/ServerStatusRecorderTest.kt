@@ -233,6 +233,105 @@ class ServerStatusRecorderTest :
                     }
                 }
 
+                context("매일 꺼지는 시간에 종료된 서버가 그 시간 동안 응답하지 않을 때") {
+                    val downtimeCheckedAt = LocalDateTime.of(2026, 12, 5, 5, 0)
+
+                    beforeEach {
+                        every {
+                            serverLifecycleEventJpaRepository.findTopByServerTypeAndOccurredAtLessThanEqualOrderByOccurredAtDescIdDesc(
+                                ServerType.OPENAPI,
+                                downtimeCheckedAt,
+                            )
+                        } returns lifecycleEvent(ServerLifecycleEventType.STOPPED, LocalDateTime.of(2026, 12, 5, 2, 0))
+                        every {
+                            serverStatusChangeJpaRepository.findTopByServerTypeOrderByChangedAtDescIdDesc(ServerType.OPENAPI)
+                        } returns statusChange(ServerStatus.OPERATIONAL, downtimeCheckedAt.minusDays(1))
+                    }
+
+                    it("아무것도 기록하지 않아야 한다") {
+                        // When
+                        serverStatusRecorder.recordHealthCheck(
+                            ServerType.OPENAPI,
+                            false,
+                            3000L,
+                            downtimeCheckedAt,
+                            downtimeCheckedAt.plusSeconds(3),
+                        )
+
+                        // Then
+                        verify(exactly = 0) { serverHealthCheckJpaRepository.save(any()) }
+                        verify(exactly = 0) { serverStatusChangeJpaRepository.save(any()) }
+                    }
+                }
+
+                context("매일 꺼지는 시간에 종료된 서버가 켜질 시간이 지나도 응답하지 않을 때") {
+                    val downtimeCheckedAt = LocalDateTime.of(2026, 12, 5, 8, 10)
+
+                    beforeEach {
+                        every {
+                            serverLifecycleEventJpaRepository.findTopByServerTypeAndOccurredAtLessThanEqualOrderByOccurredAtDescIdDesc(
+                                ServerType.OPENAPI,
+                                downtimeCheckedAt,
+                            )
+                        } returns lifecycleEvent(ServerLifecycleEventType.STOPPED, LocalDateTime.of(2026, 12, 5, 2, 0))
+                        every {
+                            serverStatusChangeJpaRepository.findTopByServerTypeOrderByChangedAtDescIdDesc(ServerType.OPENAPI)
+                        } returns statusChange(ServerStatus.OPERATIONAL, downtimeCheckedAt.minusDays(1))
+                    }
+
+                    it("장애로 기록해야 한다") {
+                        // Given
+                        val checkSlot = slot<ServerHealthCheckJpaEntity>()
+                        every { serverHealthCheckJpaRepository.save(capture(checkSlot)) } answers { firstArg() }
+
+                        // When
+                        serverStatusRecorder.recordHealthCheck(
+                            ServerType.OPENAPI,
+                            false,
+                            3000L,
+                            downtimeCheckedAt,
+                            downtimeCheckedAt.plusSeconds(3),
+                        )
+
+                        // Then
+                        checkSlot.captured.status shouldBe ServerStatus.OUTAGE
+                    }
+                }
+
+                context("매일 꺼지는 시간이지만 종료 기록 없이 응답하지 않을 때") {
+                    val downtimeCheckedAt = LocalDateTime.of(2026, 12, 5, 5, 0)
+
+                    beforeEach {
+                        every {
+                            serverLifecycleEventJpaRepository.findTopByServerTypeAndOccurredAtLessThanEqualOrderByOccurredAtDescIdDesc(
+                                ServerType.OPENAPI,
+                                downtimeCheckedAt,
+                            )
+                        } returns lifecycleEvent(ServerLifecycleEventType.STARTED, LocalDateTime.of(2026, 12, 4, 8, 2))
+                        every {
+                            serverStatusChangeJpaRepository.findTopByServerTypeOrderByChangedAtDescIdDesc(ServerType.OPENAPI)
+                        } returns statusChange(ServerStatus.OPERATIONAL, downtimeCheckedAt.minusDays(1))
+                    }
+
+                    it("장애로 기록해야 한다") {
+                        // Given
+                        val checkSlot = slot<ServerHealthCheckJpaEntity>()
+                        every { serverHealthCheckJpaRepository.save(capture(checkSlot)) } answers { firstArg() }
+
+                        // When
+                        serverStatusRecorder.recordHealthCheck(
+                            ServerType.OPENAPI,
+                            false,
+                            3000L,
+                            downtimeCheckedAt,
+                            downtimeCheckedAt.plusSeconds(3),
+                        )
+
+                        // Then
+                        checkSlot.captured.status shouldBe ServerStatus.OUTAGE
+                    }
+                }
+
                 context("정상 종료 뒤 시작 기록 없이 1분이 지나 health 응답이 성공했을 때") {
                     beforeEach {
                         every {
@@ -367,6 +466,25 @@ class ServerStatusRecorderTest :
                         eventSlot.captured.eventType shouldBe ServerLifecycleEventType.STOPPED
                         changeSlot.captured.previousStatus shouldBe ServerStatus.OPERATIONAL
                         changeSlot.captured.currentStatus shouldBe ServerStatus.DEPLOYING
+                    }
+                }
+
+                context("매일 꺼지는 시간에 정상 종료 기록을 받으면") {
+                    it("종료 기록만 저장하고 상태 변경은 기록하지 않아야 한다") {
+                        // Given
+                        val eventSlot = slot<ServerLifecycleEventJpaEntity>()
+                        every { serverLifecycleEventJpaRepository.save(capture(eventSlot)) } answers { firstArg() }
+
+                        // When
+                        serverStatusRecorder.recordLifecycleEvent(
+                            ServerType.OPENAPI,
+                            ServerLifecycleEventType.STOPPED,
+                            LocalDateTime.of(2026, 12, 5, 2, 0),
+                        )
+
+                        // Then
+                        eventSlot.captured.eventType shouldBe ServerLifecycleEventType.STOPPED
+                        verify(exactly = 0) { serverStatusChangeJpaRepository.save(any()) }
                     }
                 }
 

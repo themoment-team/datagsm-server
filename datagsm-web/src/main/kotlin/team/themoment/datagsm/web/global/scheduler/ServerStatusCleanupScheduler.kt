@@ -8,7 +8,7 @@ import team.themoment.datagsm.web.domain.serverstatus.service.CleanupServerStatu
 class ServerStatusCleanupScheduler(
     private val cleanupServerStatusService: CleanupServerStatusService,
 ) {
-    @Scheduled(cron = "0 40 3 * * *", zone = "Asia/Seoul")
+    @Scheduled(cron = "0 40 8 * * *", zone = "Asia/Seoul")
     fun cleanupServerStatus() {
         cleanupServerStatusService.execute()
     }
