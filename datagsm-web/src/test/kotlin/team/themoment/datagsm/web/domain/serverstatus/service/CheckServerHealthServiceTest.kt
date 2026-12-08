@@ -48,7 +48,41 @@ class CheckServerHealthServiceTest :
         describe("CheckServerHealthService 클래스의") {
             describe("execute 메서드는") {
                 context("모든 서버가 응답할 때") {
-                    it("서버마다 설정된 URL로 확인하고 결과를 기록해야 한다") {
+                    it("서버마다 설정된 URL로 한 번씩 확인하고 결과를 기록해야 한다") {
+                        // When
+                        checkServerHealthService.execute()
+
+                        // Then
+                        listOf("web", "openapi", "authorization", "userinfo").forEach { host ->
+                            verify(exactly = 1) { serverHealthCheckClient.check("http://$host/v1/health") }
+                        }
+                        ServerType.entries.forEach { serverType ->
+                            verify(exactly = 1) { serverStatusRecorder.recordHealthCheck(serverType, true, 40L, checkedAt, checkedAt) }
+                        }
+                    }
+                }
+
+                context("첫 확인은 실패하고 다시 확인했을 때 성공하면") {
+                    it("성공으로 한 번만 기록해야 한다") {
+                        // Given
+                        every { serverHealthCheckClient.check("http://openapi/v1/health") } returnsMany
+                            listOf(
+                                HealthCheckResult(success = false, responseTimeMs = 3000L),
+                                HealthCheckResult(success = true, responseTimeMs = 50L),
+                            )
+
+                        // When
+                        checkServerHealthService.execute()
+
+                        // Then
+                        verify(exactly = 2) { serverHealthCheckClient.check("http://openapi/v1/health") }
+                        verify(exactly = 1) { serverStatusRecorder.recordHealthCheck(ServerType.OPENAPI, any(), any(), any(), any()) }
+                        verify(exactly = 1) { serverStatusRecorder.recordHealthCheck(ServerType.OPENAPI, true, 50L, checkedAt, checkedAt) }
+                    }
+                }
+
+                context("두 번 연속 확인에 실패하면") {
+                    it("실패로 한 번만 기록해야 한다") {
                         // Given
                         every { serverHealthCheckClient.check("http://openapi/v1/health") } returns
                             HealthCheckResult(success = false, responseTimeMs = 3000L)
@@ -57,8 +91,8 @@ class CheckServerHealthServiceTest :
                         checkServerHealthService.execute()
 
                         // Then
-                        verify(exactly = 4) { serverHealthCheckClient.check(any()) }
-                        verify(exactly = 1) { serverStatusRecorder.recordHealthCheck(ServerType.WEB, true, 40L, checkedAt, checkedAt) }
+                        verify(exactly = 2) { serverHealthCheckClient.check("http://openapi/v1/health") }
+                        verify(exactly = 1) { serverStatusRecorder.recordHealthCheck(ServerType.OPENAPI, any(), any(), any(), any()) }
                         verify(
                             exactly = 1,
                         ) { serverStatusRecorder.recordHealthCheck(ServerType.OPENAPI, false, 3000L, checkedAt, checkedAt) }
@@ -66,7 +100,7 @@ class CheckServerHealthServiceTest :
                 }
 
                 context("health 호출에 시간이 걸릴 때") {
-                    it("호출 전 시각을 checkedAt, 호출 후 시각을 finishedAt으로 전달해야 한다") {
+                    it("첫 호출 전 시각을 checkedAt, 마지막 호출 후 시각을 finishedAt으로 전달해야 한다") {
                         // Given
                         var now = clock.instant()
                         val tickingClock = mockk<Clock>()
@@ -89,7 +123,7 @@ class CheckServerHealthServiceTest :
                                 false,
                                 3000L,
                                 checkedAt,
-                                checkedAt.plusSeconds(3),
+                                checkedAt.plusSeconds(6),
                             )
                         }
                     }
