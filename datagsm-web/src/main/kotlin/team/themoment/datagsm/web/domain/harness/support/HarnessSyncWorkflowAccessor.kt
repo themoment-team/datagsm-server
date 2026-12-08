@@ -2,10 +2,10 @@ package team.themoment.datagsm.web.domain.harness.support
 
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
+import org.springframework.web.client.RestClientException
 import team.themoment.datagsm.web.domain.harness.dto.internal.GithubRepositoryRef
 import team.themoment.datagsm.web.global.data.HarnessEnvironment
 import team.themoment.datagsm.web.global.thirdparty.github.GithubApiClient
-import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubWorkflowDispatchApiResponse
 import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubWorkflowRunApiResponse
 import team.themoment.sdk.exception.ExpectedException
 import team.themoment.sdk.logging.logger.logger
@@ -20,7 +20,8 @@ class HarnessSyncWorkflowAccessor(
     private val githubApiClient: GithubApiClient,
 ) {
     companion object {
-        private const val TARGET_SEPARATOR = " · "
+        /** 워크플로 `run-name`이 대상 레포 앞에 붙이는 구분자. 형식이 같은지 테스트가 워크플로 파일과 비교한다 */
+        internal const val TARGET_SEPARATOR = " · "
         private const val TARGET_INPUT = "target_repo"
     }
 
@@ -28,33 +29,51 @@ class HarnessSyncWorkflowAccessor(
     fun findLatestRun(repository: GithubRepositoryRef): GithubWorkflowRunApiResponse? {
         val sync = harnessEnvironment.sync
         if (!sync.isConfigured) return null
-        val (owner, repo) = sourceRepository()
+        val source = harnessEnvironment.source
         // 엔진은 대상 레포 이름을 대소문자까지 정확히 비교하므로 실행 이름도 그대로 비교한다
         return githubApiClient
-            .listDispatchedWorkflowRuns(sync.token, owner, repo, sync.workflow)
+            .listDispatchedWorkflowRuns(sync.token, source.owner, source.repo, sync.workflow)
             .firstOrNull { it.displayTitle.endsWith(TARGET_SEPARATOR + repository.fullName) }
     }
 
-    /** [repository]는 GitHub이 돌려준 이름이어야 한다. 엔진이 설치 레포 이름과 대소문자까지 같은지 비교한다 */
-    fun dispatch(repository: GithubRepositoryRef): GithubWorkflowDispatchApiResponse {
+    /**
+     * 동기화를 실행하고 그 실행의 GitHub Actions 주소를 돌려준다.
+     * [repository]는 GitHub이 돌려준 이름이어야 한다. 엔진이 설치 레포 이름과 대소문자까지 같은지 비교한다.
+     */
+    fun dispatch(repository: GithubRepositoryRef): String {
         val sync = harnessEnvironment.sync
         if (!sync.isConfigured) {
             logger().error("Failed to request harness sync because harness.sync.token is not configured")
             throw ExpectedException("지금 동기화를 사용할 수 없습니다.", HttpStatus.SERVICE_UNAVAILABLE)
         }
-        val (owner, repo) = sourceRepository()
-        return githubApiClient.dispatchWorkflow(
-            token = sync.token,
-            owner = owner,
-            repo = repo,
-            workflow = sync.workflow,
-            ref = harnessEnvironment.source.ref,
-            inputs = mapOf(TARGET_INPUT to repository.fullName),
-        )
+        val source = harnessEnvironment.source
+        val run =
+            githubApiClient.dispatchWorkflow(
+                token = sync.token,
+                owner = source.owner,
+                repo = source.repo,
+                workflow = sync.workflow,
+                ref = source.ref,
+                inputs = mapOf(TARGET_INPUT to repository.fullName),
+            )
+        if (run != null) {
+            logger().info("Requested harness sync run {} for {}", run.workflowRunId, repository.fullName)
+            return run.htmlUrl
+        }
+
+        // 실행 정보가 없어도 실행은 이미 요청됐으므로 실패로 돌려주지 않는다. 다시 누르면 같은 레포의 실행이 하나 더 쌓인다
+        logger().warn("Received no run details for harness sync of {}", repository.fullName)
+        return findRunningUrl(repository) ?: "https://github.com/${source.repository}/actions/workflows/${sync.workflow}"
     }
 
-    private fun sourceRepository(): Pair<String, String> {
-        val (owner, repo) = harnessEnvironment.source.repository.split('/', limit = 2)
-        return owner to repo
-    }
+    private fun findRunningUrl(repository: GithubRepositoryRef): String? =
+        try {
+            findLatestRun(repository)?.takeIf { it.status != "completed" }?.htmlUrl
+        } catch (e: ExpectedException) {
+            logger().warn("Failed to find requested harness sync run of {}", repository.fullName, e)
+            null
+        } catch (e: RestClientException) {
+            logger().warn("Failed to find requested harness sync run of {}", repository.fullName, e)
+            null
+        }
 }

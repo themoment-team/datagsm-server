@@ -12,7 +12,7 @@ data class HarnessSyncRunResDto(
     @field:Schema(description = "실행 상태", example = "IN_PROGRESS")
     val state: HarnessSyncRunState,
     @field:Schema(
-        description = "GitHub Actions 실행 주소",
+        description = "GitHub Actions 실행 주소. GitHub이 실행 정보를 돌려주지 않은 드문 경우에는 동기화 워크플로 실행 목록 주소",
         example = "https://github.com/themoment-team/datagsm-server/actions/runs/123456789",
     )
     val url: String,

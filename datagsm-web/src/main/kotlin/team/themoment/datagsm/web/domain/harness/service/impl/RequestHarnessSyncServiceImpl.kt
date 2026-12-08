@@ -9,7 +9,6 @@ import team.themoment.datagsm.web.domain.harness.support.HarnessGithubAccessor
 import team.themoment.datagsm.web.domain.harness.support.HarnessSyncWorkflowAccessor
 import team.themoment.datagsm.web.global.thirdparty.github.GithubApiClient
 import team.themoment.sdk.exception.ExpectedException
-import team.themoment.sdk.logging.logger.logger
 import java.time.Clock
 
 /**
@@ -33,11 +32,8 @@ class RequestHarnessSyncServiceImpl(
             throw ExpectedException("동기화가 꺼져 있는 레포지토리입니다.", HttpStatus.CONFLICT)
         }
 
-        val hasOpenSyncPullRequest =
-            githubApiClient
-                .listRecentPullRequests(context.installationToken, repository.owner, repository.repo, "open")
-                .any { it.head.ref == context.syncBranch }
-        if (hasOpenSyncPullRequest) {
+        // 엔진(list-installed-repos.py의 has_open_sync_pr)과 같이 동기화 브랜치 이름 전체로 찾는다
+        if (githubApiClient.hasOpenPullRequest(context.installationToken, repository.owner, repository.repo, context.syncBranch)) {
             throw ExpectedException("이미 열려 있는 동기화 PR이 있습니다.", HttpStatus.CONFLICT)
         }
 
@@ -46,8 +42,7 @@ class RequestHarnessSyncServiceImpl(
             throw ExpectedException("이미 진행 중인 동기화가 있습니다.", HttpStatus.CONFLICT)
         }
 
-        val run = harnessSyncWorkflowAccessor.dispatch(repository)
-        logger().info("Requested harness sync run {} for {}", run.workflowRunId, repository.fullName)
-        return HarnessSyncRunResDto(requestedAt = clock.instant(), state = HarnessSyncRunState.IN_PROGRESS, url = run.htmlUrl)
+        val url = harnessSyncWorkflowAccessor.dispatch(repository)
+        return HarnessSyncRunResDto(requestedAt = clock.instant(), state = HarnessSyncRunState.IN_PROGRESS, url = url)
     }
 }

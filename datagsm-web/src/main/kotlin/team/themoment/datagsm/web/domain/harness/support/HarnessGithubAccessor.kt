@@ -149,10 +149,8 @@ class HarnessGithubAccessor(
         return HarnessTargetConfig(branch, headSha, configSource, HarnessYamlParser.parseSyncConfig(configSource))
     }
 
-    private fun sourceRepository(): GithubRepositoryRef {
-        val (owner, repo) = harnessEnvironment.source.repository.split('/', limit = 2)
-        return GithubRepositoryRef(owner, repo)
-    }
+    private fun sourceRepository(): GithubRepositoryRef =
+        GithubRepositoryRef(harnessEnvironment.source.owner, harnessEnvironment.source.repo)
 
     private data class Cached<T>(
         val value: T,

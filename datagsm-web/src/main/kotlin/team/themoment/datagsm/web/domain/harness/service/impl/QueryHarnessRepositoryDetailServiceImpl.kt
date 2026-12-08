@@ -1,6 +1,7 @@
 package team.themoment.datagsm.web.domain.harness.service.impl
 
 import org.springframework.stereotype.Service
+import org.springframework.web.client.RestClientException
 import team.themoment.datagsm.common.domain.harness.dto.response.HarnessRepositoryDetailResDto
 import team.themoment.datagsm.web.domain.harness.mapper.HarnessResponseMapper
 import team.themoment.datagsm.web.domain.harness.service.QueryHarnessRepositoryDetailService
@@ -8,6 +9,7 @@ import team.themoment.datagsm.web.domain.harness.support.HarnessGithubAccessor
 import team.themoment.datagsm.web.domain.harness.support.HarnessSyncWorkflowAccessor
 import team.themoment.datagsm.web.domain.harness.util.HarnessSelectionResolver
 import team.themoment.datagsm.web.global.thirdparty.github.GithubApiClient
+import team.themoment.sdk.exception.ExpectedException
 import team.themoment.sdk.logging.logger.logger
 
 @Service
@@ -33,7 +35,10 @@ class QueryHarnessRepositoryDetailServiceImpl(
         val latestSyncRun =
             try {
                 harnessSyncWorkflowAccessor.findLatestRun(repository)?.let { HarnessResponseMapper.toSyncRun(it) }
-            } catch (e: Exception) {
+            } catch (e: ExpectedException) {
+                logger().warn("Failed to read harness sync runs of {}", repository.fullName, e)
+                null
+            } catch (e: RestClientException) {
                 logger().warn("Failed to read harness sync runs of {}", repository.fullName, e)
                 null
             }

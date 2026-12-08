@@ -29,7 +29,10 @@ data class HarnessEnvironment(
         // 동기화 워크플로가 배포하는 브랜치와 같아야 화면과 실제 동기화 결과가 일치한다
         val ref: String = "master",
         val manifestPath: String = "harness/sync-manifest.yml",
-    )
+    ) {
+        val owner: String get() = repository.substringBefore('/')
+        val repo: String get() = repository.substringAfter('/')
+    }
 
     /**
      * "지금 동기화"가 원본 레포의 동기화 워크플로를 실행할 때 쓰는 설정. 워크플로는 [Source.repository]의 [Source.ref]에서 실행한다.

@@ -3,6 +3,7 @@ package team.themoment.datagsm.web.domain.harness.service
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -17,10 +18,10 @@ import team.themoment.datagsm.web.domain.harness.support.HarnessGithubAccessor
 import team.themoment.datagsm.web.domain.harness.support.HarnessSyncWorkflowAccessor
 import team.themoment.datagsm.web.global.data.HarnessEnvironment
 import team.themoment.datagsm.web.global.thirdparty.github.GithubApiClient
-import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubPullRequestApiResponse
 import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubWorkflowDispatchApiResponse
 import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubWorkflowRunApiResponse
 import team.themoment.sdk.exception.ExpectedException
+import java.io.File
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -40,19 +41,6 @@ class HarnessSyncServiceTest :
                 manifest = HarnessManifest(items = emptyList(), defaults = emptyList()),
                 configSource = null,
                 config = config,
-            )
-
-        fun pullRequest(head: String) =
-            GithubPullRequestApiResponse(
-                number = 3,
-                title = "sync",
-                state = "open",
-                htmlUrl = "https://github.com/Acme/API/pull/3",
-                head = GithubPullRequestApiResponse.Ref(head),
-                base = GithubPullRequestApiResponse.Ref("main"),
-                createdAt = now,
-                updatedAt = now,
-                mergedAt = null,
             )
 
         fun run(
@@ -117,6 +105,58 @@ class HarnessSyncServiceTest :
                         exception.statusCode shouldBe HttpStatus.SERVICE_UNAVAILABLE
                     }
                 }
+
+                context("GitHub이 실행 정보를 돌려주지 않으면") {
+                    it("이미 요청된 실행이므로 실패하지 않고 진행 중인 이 레포의 실행 주소를 반환해야 한다") {
+                        every { mockGithubApiClient.dispatchWorkflow(any(), any(), any(), any(), any(), any()) } returns null
+                        every { mockGithubApiClient.listDispatchedWorkflowRuns(any(), any(), any(), any()) } returns
+                            listOf(run("Sync AI Harness files · Acme/API", status = "queued", conclusion = null))
+                        val accessor = HarnessSyncWorkflowAccessor(syncEnvironment, mockGithubApiClient)
+
+                        accessor.dispatch(repository) shouldBe "https://github.com/run/1"
+                    }
+                }
+
+                context("GitHub이 실행 정보를 돌려주지 않고 진행 중인 실행도 찾지 못하면") {
+                    it("동기화 워크플로 실행 목록 주소를 반환해야 한다") {
+                        every { mockGithubApiClient.dispatchWorkflow(any(), any(), any(), any(), any(), any()) } returns null
+                        every { mockGithubApiClient.listDispatchedWorkflowRuns(any(), any(), any(), any()) } throws
+                            ExpectedException("GitHub 요청을 처리하지 못했습니다.", HttpStatus.BAD_GATEWAY)
+                        val accessor = HarnessSyncWorkflowAccessor(syncEnvironment, mockGithubApiClient)
+
+                        accessor.dispatch(repository) shouldBe
+                            "https://github.com/themoment-team/datagsm-server/actions/workflows/sync.yaml"
+                    }
+                }
+            }
+
+            describe("TARGET_SEPARATOR 값은") {
+                it("동기화 워크플로의 run-name이 대상 레포 앞에 붙이는 구분자와 같아야 한다") {
+                    val workflow = File("../.github/workflows/datagsm-harness-sync.yaml").readText()
+
+                    val runName = workflow.lines().single { it.startsWith("run-name:") }
+
+                    runName shouldContain "Sync AI Harness files"
+                    runName shouldContain "format('${HarnessSyncWorkflowAccessor.TARGET_SEPARATOR}{0}', inputs.target_repo)"
+                }
+            }
+        }
+
+        describe("HarnessRepositoryContext 클래스의") {
+            describe("syncBranch와 syncBranches 값은") {
+                // list-installed-repos.py의 sync_branch_name, apply-deletions.py의 삭제 브랜치와 같은 규칙이어야 한다
+                listOf(
+                    Triple(HarnessSyncConfig(), "harness-sync/main", "harness-sync/default"),
+                    Triple(HarnessSyncConfig(branchPrefix = "update/", baseBranch = "develop"), "update/develop", "update/default"),
+                    Triple(HarnessSyncConfig(branchPrefix = "update"), "update/main", "updatedefault"),
+                ).forEach { (config, syncBranch, deletionBranch) ->
+                    it("branch_prefix ${config.branchPrefix}, base_branch ${config.baseBranch}이면 $syncBranch 브랜치를 써야 한다") {
+                        val result = context(config)
+
+                        result.syncBranch shouldBe syncBranch
+                        result.syncBranches shouldBe setOf(syncBranch, deletionBranch)
+                    }
+                }
             }
         }
 
@@ -135,8 +175,7 @@ class HarnessSyncServiceTest :
                             Clock.fixed(now, ZoneOffset.UTC),
                         )
                     every { mockAccessor.loadContext("acme", "api") } returns context()
-                    every { mockGithubApiClient.listRecentPullRequests("ghs_token", "Acme", "API", "open") } returns
-                        listOf(pullRequest("harness-sync/feature"), pullRequest("harness-config/20261208000000-abc123"))
+                    every { mockGithubApiClient.hasOpenPullRequest("ghs_token", "Acme", "API", "harness-sync/main") } returns false
                     every { mockGithubApiClient.listDispatchedWorkflowRuns(any(), any(), any(), any()) } returns
                         listOf(run("Sync AI Harness files · Acme/API"))
                     every { mockGithubApiClient.dispatchWorkflow(any(), any(), any(), any(), any(), any()) } returns
@@ -178,8 +217,7 @@ class HarnessSyncServiceTest :
                     it("충돌 오류를 던져야 한다") {
                         every { mockAccessor.loadContext("acme", "api") } returns
                             context(HarnessSyncConfig(branchPrefix = "update/", baseBranch = "develop"))
-                        every { mockGithubApiClient.listRecentPullRequests("ghs_token", "Acme", "API", "open") } returns
-                            listOf(pullRequest("update/develop"))
+                        every { mockGithubApiClient.hasOpenPullRequest("ghs_token", "Acme", "API", "update/develop") } returns true
 
                         val exception = shouldThrow<ExpectedException> { service.execute("acme", "api") }
 
