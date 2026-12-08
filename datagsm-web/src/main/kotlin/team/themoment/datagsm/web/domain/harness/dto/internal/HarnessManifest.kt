@@ -12,6 +12,10 @@ data class HarnessManifest(
     val selectableItems: List<HarnessManifestItem>
         get() = items.filterNot { it.isVersioned }
 
+    /** sync.yml의 groups에 쓸 수 있는 그룹 이름. 항목이 속한 그룹과 기본 그룹을 합친 것이다 */
+    val groupNames: Set<String>
+        get() = defaults.toSet() + items.flatMap { it.groups }
+
     fun findItem(id: String): HarnessManifestItem? = itemsById[id]
 
     fun hasVersion(

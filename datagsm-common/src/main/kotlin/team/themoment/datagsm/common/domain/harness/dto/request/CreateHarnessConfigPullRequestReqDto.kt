@@ -26,4 +26,14 @@ data class CreateHarnessConfigPullRequestReqDto(
         requiredMode = Schema.RequiredMode.NOT_REQUIRED,
     )
     val baseBranch: String? = null,
+    @field:Size(max = 50)
+    @param:Schema(
+        description =
+            "자동으로 받을 그룹. null이면 기존 값을 유지하고, 빈 목록이면 고른 항목만 받는 고정 선택이 된다. " +
+                "그룹을 고르면 그 그룹에 새로 추가되는 항목도 자동으로 받는다",
+        example = "[\"claude\", \"codex\"]",
+        nullable = true,
+        requiredMode = Schema.RequiredMode.NOT_REQUIRED,
+    )
+    val groups: List<String>? = null,
 )

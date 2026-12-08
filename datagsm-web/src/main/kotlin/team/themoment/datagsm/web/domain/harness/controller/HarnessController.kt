@@ -118,7 +118,7 @@ class HarnessController(
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "계산 성공"),
-            ApiResponse(responseCode = "400", description = "검증 실패 또는 선택할 수 없는 항목 포함", content = [Content()]),
+            ApiResponse(responseCode = "400", description = "검증 실패 또는 선택할 수 없는 항목·그룹 포함", content = [Content()]),
             ApiResponse(responseCode = "403", description = "내 프로젝트에 등록된 레포지토리가 아님", content = [Content()]),
             ApiResponse(responseCode = "404", description = "AI 하네스가 설치되지 않은 레포지토리", content = [Content()]),
             ApiResponse(responseCode = "422", description = "레포지토리의 .harness/sync.yml 형식이 올바르지 않음", content = [Content()]),
@@ -142,7 +142,7 @@ class HarnessController(
             ApiResponse(responseCode = "200", description = "PR 생성 성공"),
             ApiResponse(
                 responseCode = "400",
-                description = "검증 실패, 선택할 수 없는 항목 포함, 변경 사항 없음 또는 대상 브랜치 없음",
+                description = "검증 실패, 선택할 수 없는 항목·그룹 포함, 변경 사항 없음 또는 대상 브랜치 없음",
                 content = [Content()],
             ),
             ApiResponse(responseCode = "403", description = "내 프로젝트에 등록된 레포지토리가 아님", content = [Content()]),
