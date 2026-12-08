@@ -20,7 +20,7 @@ data class HarnessRepositoryResDto(
     )
     val fullName: String?,
     @field:Schema(
-        description = "레포지토리 주소. 지원하는 레포는 GitHub 주소, 지원하지 않는 주소는 프로젝트에 등록된 값 그대로",
+        description = "레포지토리 주소. 지원하는 레포는 GitHub 주소, 지원하지 않는 주소는 프로젝트에 등록된 http(s) 주소 그대로",
         example = "https://github.com/themoment-team/datagsm-server",
     )
     val url: String,
@@ -34,7 +34,8 @@ data class HarnessRepositoryResDto(
     @field:Schema(
         description =
             "기본 브랜치 .harness/sync.yml 기준 동기화 활성화 여부. 설정 파일이 없으면 true. " +
-                "설치되지 않았거나 지원하지 않는 주소, 또는 설정을 읽지 못했으면 null",
+                "설치되지 않았거나 지원하지 않는 주소, 또는 설정을 읽지 못했으면 null. " +
+                "레포별로 1분 동안 캐시하므로 설정 PR을 머지한 직후에는 상세 조회와 다를 수 있음",
         example = "true",
         nullable = true,
     )

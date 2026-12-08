@@ -85,13 +85,13 @@ class GithubApiClient(
         findRepository(token, owner, repo)
             ?: throw ExpectedException("GitHub 레포지토리를 찾을 수 없습니다.", HttpStatus.NOT_FOUND)
 
-    /** 파일이 없으면 null을 돌려준다. `path`는 레포 루트 기준 경로이고, `ref`를 생략하면 기본 브랜치에서 읽는다. */
+    /** 파일이 없으면 null을 돌려준다. `path`는 레포 루트 기준 경로이고, `ref`가 null이면 기본 브랜치에서 읽는다. 빠뜨리지 않도록 기본값을 두지 않는다 */
     fun findFileContent(
         token: String,
         owner: String,
         repo: String,
         path: String,
-        ref: String? = null,
+        ref: String?,
     ): String? =
         restClient
             .get()

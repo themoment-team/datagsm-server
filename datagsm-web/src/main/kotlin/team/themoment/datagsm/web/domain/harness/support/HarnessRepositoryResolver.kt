@@ -41,32 +41,47 @@ class HarnessRepositoryResolver(
                 ?: throw ExpectedException("학생 정보가 연결되지 않은 계정입니다.", HttpStatus.FORBIDDEN)
         val projects = projectJpaRepository.findAllByParticipantOrApplicant(studentId)
 
+        val repositoryProjects =
+            projects.sortedBy { it.id }.mapNotNull { project ->
+                project.id?.let { HarnessProjectResDto(id = it, name = project.name) to project.repositories }
+            }
+
         val projectsByRepository = linkedMapOf<String, Pair<GithubRepositoryRef, MutableList<HarnessProjectResDto>>>()
-        val projectsByUnsupportedUrl = linkedMapOf<String, Pair<String, MutableList<HarnessProjectResDto>>>()
-        projects.sortedBy { it.id }.forEach { project ->
-            val projectId = project.id ?: return@forEach
-            val repositoryProject = HarnessProjectResDto(id = projectId, name = project.name)
-            GithubRepositoryUrlParser.parseAll(project.repositories).forEach { repository ->
+        repositoryProjects.forEach { (repositoryProject, urls) ->
+            GithubRepositoryUrlParser.parseAll(urls).forEach { repository ->
                 projectsByRepository
                     .getOrPut(repository.normalizedFullName) { repository to mutableListOf() }
                     .second += repositoryProject
             }
-            project.repositories
+        }
+
+        // 지원하는 레포에 하위 경로를 붙인 주소(`.../tree/main`)는 같은 레포가 두 줄로 나오지 않도록 그 레포에 합친다
+        val projectsByUnsupportedUrl = linkedMapOf<String, Pair<String, MutableList<HarnessProjectResDto>>>()
+        repositoryProjects.forEach { (repositoryProject, urls) ->
+            urls
                 .map { it.trim() }
                 .filter { it.isNotEmpty() && GithubRepositoryUrlParser.parse(it) == null }
                 .distinctBy { it.lowercase() }
                 .forEach { url ->
-                    projectsByUnsupportedUrl.getOrPut(url.lowercase()) { url to mutableListOf() }.second += repositoryProject
+                    val covered =
+                        GithubRepositoryUrlParser
+                            .parseRepositoryPrefix(url)
+                            ?.let { projectsByRepository[it.normalizedFullName] }
+                    when {
+                        covered != null -> if (repositoryProject !in covered.second) covered.second += repositoryProject
+                        GithubRepositoryUrlParser.isHttpUrl(url) ->
+                            projectsByUnsupportedUrl.getOrPut(url.lowercase()) { url to mutableListOf() }.second += repositoryProject
+                    }
                 }
         }
         return MyHarnessRepositories(
             github =
                 projectsByRepository.values
-                    .map { (repository, repositoryProjects) -> MyHarnessRepository(repository, repositoryProjects) }
+                    .map { (repository, projects) -> MyHarnessRepository(repository, projects.sortedBy { it.id }) }
                     .sortedBy { it.repository.normalizedFullName },
             unsupported =
                 projectsByUnsupportedUrl.values
-                    .map { (url, repositoryProjects) -> MyUnsupportedRepository(url, repositoryProjects) }
+                    .map { (url, projects) -> MyUnsupportedRepository(url, projects) }
                     .sortedBy { it.url.lowercase() },
         )
     }

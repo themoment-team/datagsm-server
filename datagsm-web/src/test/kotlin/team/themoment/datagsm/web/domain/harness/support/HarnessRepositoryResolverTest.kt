@@ -74,6 +74,33 @@ class HarnessRepositoryResolverTest :
                             listOf(HarnessProjectResDto(1L, "DataGSM"), HarnessProjectResDto(4L, "GitLab 프로젝트"))
                     }
                 }
+
+                context("지원하는 레포에 하위 경로를 붙인 주소가 함께 등록되어 있으면") {
+                    it("지원 안 함으로 따로 넣지 않고 그 레포를 등록한 프로젝트로 합쳐야 한다") {
+                        every { mockProjectJpaRepository.findAllByParticipantOrApplicant(10L) } returns
+                            listOf(
+                                project(5L, "하위 경로", "https://github.com/acme/api/tree/main"),
+                                project(1L, "원래 주소", "https://github.com/acme/api"),
+                            )
+
+                        val result = resolver.findMyRepositories()
+
+                        result.unsupported shouldBe emptyList()
+                        result.github.single().projects shouldContainExactly
+                            listOf(HarnessProjectResDto(1L, "원래 주소"), HarnessProjectResDto(5L, "하위 경로"))
+                    }
+                }
+
+                context("http(s) 주소가 아닌 값이 등록되어 있으면") {
+                    it("링크로 보여줄 수 없으므로 목록에서 빼야 한다") {
+                        every { mockProjectJpaRepository.findAllByParticipantOrApplicant(10L) } returns
+                            listOf(project(1L, "프로젝트", "javascript:alert(1)", "gitlab.com/acme/api", "https://gitlab.com/acme/api"))
+
+                        val result = resolver.findMyRepositories().unsupported
+
+                        result.map { it.url } shouldContainExactly listOf("https://gitlab.com/acme/api")
+                    }
+                }
             }
 
             describe("requireMyRepository 메서드는") {

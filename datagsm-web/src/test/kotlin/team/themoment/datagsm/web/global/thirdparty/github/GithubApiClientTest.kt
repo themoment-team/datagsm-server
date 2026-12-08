@@ -156,7 +156,7 @@ class GithubApiClientTest :
                             .expect(requestTo("https://api.github.com/repos/acme/api/contents/.harness/sync.yml"))
                             .andRespond(withSuccess("enabled: false\n", MediaType.TEXT_PLAIN))
 
-                        val result = githubApiClient.findFileContent("ghs_abc", "acme", "api", ".harness/sync.yml")
+                        val result = githubApiClient.findFileContent("ghs_abc", "acme", "api", ".harness/sync.yml", ref = null)
 
                         result shouldBe "enabled: false\n"
                     }

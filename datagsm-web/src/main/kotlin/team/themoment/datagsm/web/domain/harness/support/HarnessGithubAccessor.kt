@@ -2,6 +2,7 @@ package team.themoment.datagsm.web.domain.harness.support
 
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
+import org.springframework.web.client.RestClientException
 import team.themoment.datagsm.common.domain.harness.constant.HarnessBranchName
 import team.themoment.datagsm.web.domain.harness.dto.internal.GithubRepositoryRef
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessManifest
@@ -76,12 +77,16 @@ class HarnessGithubAccessor(
 
         return try {
             val token = githubAppTokenProvider.getInstallationToken(installationId)
-            val configSource = githubApiClient.findFileContent(token, repository.owner, repository.repo, CONFIG_PATH)
+            val configSource = githubApiClient.findFileContent(token, repository.owner, repository.repo, CONFIG_PATH, ref = null)
             HarnessYamlParser
                 .parseSyncConfig(configSource)
                 .enabled
                 .also { syncEnabled[key] = Cached(it, clock.instant().plus(CACHE_TTL)) }
-        } catch (e: Exception) {
+        } catch (e: ExpectedException) {
+            logger().warn("Failed to read harness sync config of {}", repository.fullName, e)
+            null
+        } catch (e: RestClientException) {
+            // GitHub에 닿지 못한 오류도 레포 하나 때문에 목록 전체가 실패하지 않도록 같은 방식으로 다룬다
             logger().warn("Failed to read harness sync config of {}", repository.fullName, e)
             null
         }
