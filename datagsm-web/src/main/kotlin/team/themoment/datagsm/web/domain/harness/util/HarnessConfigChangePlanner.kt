@@ -13,7 +13,14 @@ object HarnessConfigChangePlanner {
         enabled: Boolean,
         groups: List<String>? = null,
     ): HarnessConfigChange {
-        val next = HarnessSelectionResolver.applySelection(manifest, current, selectedItemIds.toSet(), enabled, groups)
+        val next =
+            HarnessSelectionResolver.applySelection(
+                manifest,
+                current,
+                selectedItemIds = selectedItemIds.toSet(),
+                enabled = enabled,
+                groups = groups,
+            )
         val before = HarnessSelectionResolver.resolveSelectedItemIds(manifest, current)
         val after = HarnessSelectionResolver.resolveSelectedItemIds(manifest, next)
 

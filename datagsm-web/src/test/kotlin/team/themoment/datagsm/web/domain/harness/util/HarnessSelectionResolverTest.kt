@@ -252,6 +252,42 @@ class HarnessSelectionResolverTest :
                     }
                 }
 
+                context("manifest에서 사라졌지만 레포 설정에 이미 있는 그룹을 다시 주면") {
+                    it("그 그룹을 그대로 받아야 한다") {
+                        val result =
+                            HarnessSelectionResolver.applySelection(
+                                manifest,
+                                HarnessSyncConfig(groups = listOf("claude", "legacy")),
+                                selectedItemIds = listOf("claude/skills/git-commit", "claude/skills/test"),
+                                enabled = true,
+                                groups = listOf("claude", "legacy"),
+                            )
+
+                        result.groups shouldBe listOf("claude", "legacy")
+                    }
+                }
+
+                context("항목을 모두 해제하고 받는 그룹은 그대로 주면") {
+                    it("그룹을 유지하고 해제한 항목만 받지 않아야 한다") {
+                        val result =
+                            HarnessSelectionResolver.applySelection(
+                                manifest,
+                                HarnessSyncConfig(groups = listOf("claude")),
+                                selectedItemIds = emptyList(),
+                                enabled = true,
+                                groups = listOf("claude"),
+                            )
+
+                        result.groups shouldBe listOf("claude")
+                        result.overrides shouldContainExactly
+                            mapOf(
+                                "claude/skills/git-commit" to HarnessSyncOverride.Toggle(false),
+                                "claude/skills/test" to HarnessSyncOverride.Toggle(false),
+                            )
+                        HarnessSelectionResolver.resolveSelectedItemIds(manifest, result) shouldBe emptyList()
+                    }
+                }
+
                 context("선택할 수 없는 항목이 포함되어 있으면") {
                     it("잘못된 요청 오류를 던져야 한다") {
                         listOf("unknown/item", "claude/skills/git-commit@v1").forEach { itemId ->

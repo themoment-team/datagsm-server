@@ -48,7 +48,13 @@ class CreateHarnessConfigPullRequestServiceImpl(
 
         val target = harnessGithubAccessor.loadTargetConfig(context, reqDto.baseBranch)
         val change =
-            HarnessConfigChangePlanner.plan(context.manifest, target.config, reqDto.selectedItemIds, reqDto.enabled, reqDto.groups)
+            HarnessConfigChangePlanner.plan(
+                context.manifest,
+                target.config,
+                selectedItemIds = reqDto.selectedItemIds,
+                enabled = reqDto.enabled,
+                groups = reqDto.groups,
+            )
         if (!change.changed) {
             throw ExpectedException("변경된 동기화 설정이 없습니다.", HttpStatus.BAD_REQUEST)
         }
@@ -131,7 +137,7 @@ class CreateHarnessConfigPullRequestServiceImpl(
                         if (groups.isEmpty()) {
                             "- 자동으로 받는 그룹: 없음 (고른 항목만 받음)"
                         } else {
-                            "- 자동으로 받는 그룹: ${groups.joinToString { "`$it`" }}"
+                            "- 자동으로 받는 그룹: ${groups.joinToString { "`$it`" }} (해제한 항목은 계속 받지 않음)"
                         },
                     )
                 }
