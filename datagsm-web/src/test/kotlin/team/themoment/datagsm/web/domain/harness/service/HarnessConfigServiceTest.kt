@@ -13,6 +13,7 @@ import io.mockk.slot
 import io.mockk.verify
 import org.springframework.http.HttpStatus
 import team.themoment.datagsm.common.domain.harness.constant.HarnessPullRequestState
+import team.themoment.datagsm.common.domain.harness.constant.HarnessSyncRunState
 import team.themoment.datagsm.common.domain.harness.dto.request.CreateHarnessConfigPullRequestReqDto
 import team.themoment.datagsm.common.domain.harness.dto.request.PreviewHarnessConfigReqDto
 import team.themoment.datagsm.web.domain.harness.dto.internal.GithubRepositoryRef
@@ -26,8 +27,11 @@ import team.themoment.datagsm.web.domain.harness.service.impl.CreateHarnessConfi
 import team.themoment.datagsm.web.domain.harness.service.impl.PreviewHarnessConfigServiceImpl
 import team.themoment.datagsm.web.domain.harness.service.impl.QueryHarnessRepositoryDetailServiceImpl
 import team.themoment.datagsm.web.domain.harness.support.HarnessGithubAccessor
+import team.themoment.datagsm.web.domain.harness.support.HarnessSyncWorkflowAccessor
+import team.themoment.datagsm.web.global.data.HarnessEnvironment
 import team.themoment.datagsm.web.global.thirdparty.github.GithubApiClient
 import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubPullRequestApiResponse
+import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubWorkflowRunApiResponse
 import team.themoment.sdk.exception.ExpectedException
 import java.time.Clock
 import java.time.Instant
@@ -117,10 +121,16 @@ class HarnessConfigServiceTest :
                                 pullRequest(6, "update/default", mergedAt = now),
                                 pullRequest(5, "update/develop", mergedAt = now),
                             )
-                        val service = QueryHarnessRepositoryDetailServiceImpl(mockAccessor, mockGithubApiClient)
+                        val service =
+                            QueryHarnessRepositoryDetailServiceImpl(
+                                mockAccessor,
+                                mockGithubApiClient,
+                                HarnessSyncWorkflowAccessor(HarnessEnvironment(), mockGithubApiClient),
+                            )
 
                         val result = service.execute("acme", "api")
 
+                        result.latestSyncRun shouldBe null
                         result.recentSyncPullRequests.map { it.number } shouldContainExactly listOf(9, 6, 5)
                         result.recentSyncPullRequests.map { it.state } shouldContainExactly
                             listOf(HarnessPullRequestState.OPEN, HarnessPullRequestState.MERGED, HarnessPullRequestState.MERGED)
@@ -132,6 +142,61 @@ class HarnessConfigServiceTest :
                         result.items[0].pinnedVersion shouldBe "v1"
                         result.items[0].availableVersions shouldContainExactly listOf("v1")
                         result.items.map { it.selected } shouldContainExactly listOf(true, true, false)
+                    }
+                }
+
+                context("이 레포만 대상으로 한 동기화 실행 기록이 있으면") {
+                    it("가장 최근 실행의 요청 시각, 상태, 주소를 함께 반환해야 한다") {
+                        every { mockAccessor.loadContext("acme", "api") } returns context()
+                        every { mockGithubApiClient.listRecentPullRequests("ghs_token", "acme", "api", "all") } returns emptyList()
+                        every { mockGithubApiClient.listDispatchedWorkflowRuns("sync-token", any(), any(), any()) } returns
+                            listOf(
+                                GithubWorkflowRunApiResponse(
+                                    id = 1,
+                                    displayTitle = "Sync AI Harness files · acme/api",
+                                    status = "in_progress",
+                                    conclusion = null,
+                                    htmlUrl = "https://github.com/run/1",
+                                    createdAt = now,
+                                ),
+                            )
+                        val service =
+                            QueryHarnessRepositoryDetailServiceImpl(
+                                mockAccessor,
+                                mockGithubApiClient,
+                                HarnessSyncWorkflowAccessor(
+                                    HarnessEnvironment(sync = HarnessEnvironment.Sync(token = "sync-token")),
+                                    mockGithubApiClient,
+                                ),
+                            )
+
+                        val result = service.execute("acme", "api")
+
+                        result.latestSyncRun?.state shouldBe HarnessSyncRunState.IN_PROGRESS
+                        result.latestSyncRun?.requestedAt shouldBe now
+                        result.latestSyncRun?.url shouldBe "https://github.com/run/1"
+                    }
+                }
+
+                context("동기화 실행 기록을 읽지 못하면") {
+                    it("상세 조회는 실패하지 않고 실행 기록만 비워야 한다") {
+                        every { mockAccessor.loadContext("acme", "api") } returns context()
+                        every { mockGithubApiClient.listRecentPullRequests("ghs_token", "acme", "api", "all") } returns emptyList()
+                        every { mockGithubApiClient.listDispatchedWorkflowRuns(any(), any(), any(), any()) } throws
+                            ExpectedException("GitHub 요청을 처리하지 못했습니다.", HttpStatus.BAD_GATEWAY)
+                        val service =
+                            QueryHarnessRepositoryDetailServiceImpl(
+                                mockAccessor,
+                                mockGithubApiClient,
+                                HarnessSyncWorkflowAccessor(
+                                    HarnessEnvironment(sync = HarnessEnvironment.Sync(token = "sync-token")),
+                                    mockGithubApiClient,
+                                ),
+                            )
+
+                        val result = service.execute("acme", "api")
+
+                        result.latestSyncRun shouldBe null
                     }
                 }
             }

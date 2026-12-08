@@ -39,7 +39,6 @@ class HarnessGithubAccessor(
     companion object {
         const val CONFIG_PATH = ".harness/sync.yml"
         const val CONFIG_BRANCH_PREFIX = "harness-config/"
-        const val DEFAULT_SYNC_BRANCH_PREFIX = "harness-sync/"
         private val CACHE_TTL = Duration.ofSeconds(60)
         private val BRANCH_NAME = Regex(HarnessBranchName.PATTERN)
     }

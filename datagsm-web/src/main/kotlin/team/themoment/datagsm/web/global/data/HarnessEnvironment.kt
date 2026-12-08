@@ -10,6 +10,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 data class HarnessEnvironment(
     val githubApp: GithubApp = GithubApp(),
     val source: Source = Source(),
+    val sync: Sync = Sync(),
 ) {
     data class GithubApp(
         val id: String = "",
@@ -29,4 +30,18 @@ data class HarnessEnvironment(
         val ref: String = "master",
         val manifestPath: String = "harness/sync-manifest.yml",
     )
+
+    /**
+     * "지금 동기화"가 원본 레포의 동기화 워크플로를 실행할 때 쓰는 설정. 워크플로는 [Source.repository]의 [Source.ref]에서 실행한다.
+     * App에 Actions 권한을 주면 App이 설치된 모든 레포에 권한이 생기므로, 원본 레포에만 Actions 읽기·쓰기 권한이 있는 토큰을 따로 쓴다.
+     */
+    data class Sync(
+        val token: String = "",
+        val workflow: String = "datagsm-harness-sync.yaml",
+    ) {
+        val isConfigured: Boolean
+            get() = token.isNotBlank()
+
+        override fun toString(): String = "Sync(token=${if (token.isBlank()) "" else "[MASKED]"}, workflow=$workflow)"
+    }
 }

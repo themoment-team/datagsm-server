@@ -16,6 +16,9 @@ import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubInstallatio
 import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubInstallationTokenApiResponse
 import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubPullRequestApiResponse
 import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubRepositoryApiResponse
+import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubWorkflowDispatchApiResponse
+import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubWorkflowRunApiResponse
+import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubWorkflowRunListApiResponse
 import team.themoment.sdk.exception.ExpectedException
 import team.themoment.sdk.logging.logger.logger
 import java.util.Base64
@@ -335,6 +338,47 @@ class GithubApiClient(
             .retrieve()
             .onStatus({ it.isError }) { request, response -> throw upstreamFailure(request, response) }
             .body<GithubPullRequestApiResponse>()
+            ?: throw emptyResponse()
+
+    /** `workflow_dispatch` 워크플로를 실행하고, 만들어진 실행의 ID와 주소를 돌려받는다. */
+    fun dispatchWorkflow(
+        token: String,
+        owner: String,
+        repo: String,
+        workflow: String,
+        ref: String,
+        inputs: Map<String, String>,
+    ): GithubWorkflowDispatchApiResponse =
+        restClient
+            .post()
+            .uri("/repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches", owner, repo, workflow)
+            .headers { it.setBearerAuth(token) }
+            .body(mapOf("ref" to ref, "inputs" to inputs, "return_run_details" to true))
+            .retrieve()
+            .onStatus({ it.isError }) { request, response -> throw upstreamFailure(request, response) }
+            .body<GithubWorkflowDispatchApiResponse>()
+            ?: throw emptyResponse()
+
+    /** `workflow_dispatch`로 실행된 최근 실행을 최신순으로 한 페이지 돌려준다. */
+    fun listDispatchedWorkflowRuns(
+        token: String,
+        owner: String,
+        repo: String,
+        workflow: String,
+    ): List<GithubWorkflowRunApiResponse> =
+        restClient
+            .get()
+            .uri(
+                "/repos/{owner}/{repo}/actions/workflows/{workflow}/runs?event=workflow_dispatch&per_page={perPage}",
+                owner,
+                repo,
+                workflow,
+                PAGE_SIZE,
+            ).headers { it.setBearerAuth(token) }
+            .retrieve()
+            .onStatus({ it.isError }) { request, response -> throw upstreamFailure(request, response) }
+            .body<GithubWorkflowRunListApiResponse>()
+            ?.workflowRuns
             ?: throw emptyResponse()
 
     private fun upstreamFailure(
