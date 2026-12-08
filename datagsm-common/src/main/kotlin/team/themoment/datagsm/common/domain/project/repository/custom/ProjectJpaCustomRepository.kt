@@ -9,6 +9,8 @@ import team.themoment.datagsm.common.domain.project.entity.constant.ProjectStatu
 import team.themoment.datagsm.common.global.constant.SortDirection
 
 interface ProjectJpaCustomRepository {
+    fun refreshForUpdate(project: ProjectJpaEntity)
+
     fun searchProjectWithPaging(
         id: Long?,
         name: String?,

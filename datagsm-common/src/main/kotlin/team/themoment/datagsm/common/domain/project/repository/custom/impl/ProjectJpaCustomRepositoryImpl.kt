@@ -2,6 +2,8 @@ package team.themoment.datagsm.common.domain.project.repository.custom.impl
 
 import com.querydsl.core.types.OrderSpecifier
 import com.querydsl.jpa.impl.JPAQueryFactory
+import jakarta.persistence.EntityManager
+import jakarta.persistence.LockModeType
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.support.PageableExecutionUtils
@@ -19,8 +21,13 @@ import team.themoment.datagsm.common.global.constant.SortDirection
 @Repository
 class ProjectJpaCustomRepositoryImpl(
     private val jpaQueryFactory: JPAQueryFactory,
+    private val entityManager: EntityManager,
 ) : ProjectJpaCustomRepository {
     private val participant = QStudentJpaEntity("myProjectParticipant")
+
+    override fun refreshForUpdate(project: ProjectJpaEntity) {
+        entityManager.refresh(project, LockModeType.PESSIMISTIC_WRITE)
+    }
 
     override fun findAllByParticipantOrApplicant(studentId: Long): List<ProjectJpaEntity> {
         val projectIds =

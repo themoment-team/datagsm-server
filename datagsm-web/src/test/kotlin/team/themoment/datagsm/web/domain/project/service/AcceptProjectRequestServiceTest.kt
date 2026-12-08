@@ -57,6 +57,7 @@ class AcceptProjectRequestServiceTest :
             }
 
         beforeEach {
+            justRun { mockProjectRepository.refreshForUpdate(any()) }
             justRun { applicationEventPublisher.publishEvent(any<EventDispatchRequested>()) }
             every { mockIconStorage.toIconUrl(any()) } returns null
             every { mockEditRequestRepository.save(any<ProjectEditRequestJpaEntity>()) } answers { firstArg() }
@@ -200,6 +201,17 @@ class AcceptProjectRequestServiceTest :
                         acceptProjectRequestService.execute(requestId)
 
                         existingProject.status shouldBe ProjectStatus.ACTIVE
+                    }
+
+                    it("최초 등록자가 기록되지 않은 프로젝트의 수정 신청을 승인해도 삭제 신청 권한을 부여하지 않는다") {
+                        // Given
+                        existingProject.appliedBy = null
+
+                        // When
+                        acceptProjectRequestService.execute(requestId)
+
+                        // Then
+                        existingProject.deletionRequestHolderId shouldBe null
                     }
                 }
 
