@@ -38,7 +38,11 @@ class QueryServerIncidentServiceImpl(
                                 .takeLastWhile { it.currentStatus != ServerStatus.OPERATIONAL }
                                 .any { it.currentStatus == ServerStatus.OUTAGE }
                         if (change.currentStatus != ServerStatus.OUTAGE || alreadyInOutage) return@mapIndexedNotNull null
-                        val endedAt = changes.drop(index + 1).find { it.currentStatus == ServerStatus.OPERATIONAL }?.changedAt
+                        val endedAt =
+                            changes
+                                .subList(index + 1, changes.size)
+                                .find { it.currentStatus == ServerStatus.OPERATIONAL }
+                                ?.changedAt
                         ServerIncidentResDto(
                             serverType = serverType,
                             serverName = serverType.displayName,
