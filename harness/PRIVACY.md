@@ -19,6 +19,8 @@ The App requests the following GitHub permissions:
 | **Pull requests** (Read & Write) | Open sync and settings pull requests, update their title and base branch, and list recent pull requests to show sync history |
 | **Metadata** (Read) | Read repository names, default branches and branch lists, and the public account ID of a repository owner to build the installation link |
 
+When a user asks to sync a repository now, the DataGSM web server starts the sync workflow in `themoment-team/datagsm-server` for that repository and reads that workflow's recent runs to show sync status. It does this with a separate token that can only access the Actions of `themoment-team/datagsm-server`, not with the App. The run name includes the target repository name and, like other runs of that public repository, is publicly visible.
+
 The DataGSM web server only accesses repositories that are registered to a DataGSM project the signed-in user applied for or participates in. Which repositories a user may manage is decided by DataGSM project membership, which DataGSM stores as part of its own project data. It is not taken from GitHub.
 
 ## Data Storage
@@ -40,7 +42,7 @@ Pull requests created from the DataGSM AI Harness page are authored by the App, 
 
 ## Security
 
-Authentication uses short-lived GitHub App installation tokens (valid for 1 hour) generated at runtime. The App private key is held as an encrypted GitHub Actions secret and in the DataGSM web server's deployment configuration. It is never sent to clients.
+Authentication uses short-lived GitHub App installation tokens (valid for 1 hour) generated at runtime. The App private key is held as an encrypted GitHub Actions secret and in the DataGSM web server's deployment configuration. It is never sent to clients. The token used to start the sync workflow is held only in the DataGSM web server's deployment configuration and is never sent to clients either.
 
 ## Contact
 
