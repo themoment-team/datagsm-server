@@ -36,6 +36,9 @@ class HarnessGithubAccessor(
     // 설치된 레포만 캐시한다. 설치 직후 재조회에서 바로 반영되도록 미설치 결과는 캐시하지 않는다
     private val installationIds = ConcurrentHashMap<String, Cached<Long>>()
 
+    // 목록을 열 때마다 레포 수만큼 설정 파일을 읽지 않도록 동기화 활성화 여부를 짧게 캐시한다
+    private val syncEnabled = ConcurrentHashMap<String, Cached<Boolean>>()
+
     companion object {
         const val CONFIG_PATH = ".harness/sync.yml"
         const val CONFIG_BRANCH_PREFIX = "harness-config/"
@@ -58,6 +61,30 @@ class HarnessGithubAccessor(
             installationIds[key] = Cached(installationId, clock.instant().plus(CACHE_TTL))
         }
         return installationId
+    }
+
+    /**
+     * 설치된 레포의 기본 브랜치 `.harness/sync.yml`에서 동기화 활성화 여부를 읽는다. 파일이 없으면 엔진처럼 켜진 것으로 본다.
+     * 목록 화면의 배지용이라 레포 하나를 읽지 못해도 목록 전체가 실패하지 않도록 null을 돌려준다.
+     */
+    fun findSyncEnabled(
+        repository: GithubRepositoryRef,
+        installationId: Long,
+    ): Boolean? {
+        val key = repository.normalizedFullName
+        syncEnabled[key]?.takeIf { it.isValidAt(clock.instant()) }?.let { return it.value }
+
+        return try {
+            val token = githubAppTokenProvider.getInstallationToken(installationId)
+            val configSource = githubApiClient.findFileContent(token, repository.owner, repository.repo, CONFIG_PATH)
+            HarnessYamlParser
+                .parseSyncConfig(configSource)
+                .enabled
+                .also { syncEnabled[key] = Cached(it, clock.instant().plus(CACHE_TTL)) }
+        } catch (e: Exception) {
+            logger().warn("Failed to read harness sync config of {}", repository.fullName, e)
+            null
+        }
     }
 
     fun requireInstallationToken(repository: GithubRepositoryRef): String {
