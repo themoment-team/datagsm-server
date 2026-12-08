@@ -183,6 +183,75 @@ class HarnessSelectionResolverTest :
                     }
                 }
 
+                context("자동으로 받을 그룹을 바꾸면") {
+                    it("그룹을 그 값으로 쓰고 바뀐 그룹 기준으로 override를 만들어야 한다") {
+                        val result =
+                            HarnessSelectionResolver.applySelection(
+                                manifest,
+                                HarnessSyncConfig(groups = listOf("claude")),
+                                selectedItemIds = listOf("codex/skills/test", "claude/skills/git-commit"),
+                                enabled = true,
+                                groups = listOf("codex", "codex"),
+                            )
+
+                        result.groups shouldBe listOf("codex")
+                        result.overrides shouldContainExactly
+                            mapOf("claude/skills/git-commit" to HarnessSyncOverride.Toggle(true))
+                        HarnessSelectionResolver.resolveSelectedItemIds(manifest, result) shouldContainExactly
+                            listOf("claude/skills/git-commit", "codex/skills/test")
+                    }
+                }
+
+                context("그룹을 빈 목록으로 주면") {
+                    it("고른 항목만 받는 고정 선택이 되어야 한다") {
+                        val result =
+                            HarnessSelectionResolver.applySelection(
+                                manifest,
+                                HarnessSyncConfig(),
+                                selectedItemIds = listOf("claude/skills/test"),
+                                enabled = true,
+                                groups = emptyList(),
+                            )
+
+                        result.groups shouldBe emptyList()
+                        result.overrides shouldContainExactly mapOf("claude/skills/test" to HarnessSyncOverride.Toggle(true))
+                        HarnessSelectionResolver.resolveSelectedItemIds(manifest, result) shouldContainExactly
+                            listOf("claude/skills/test")
+                    }
+                }
+
+                context("기본 그룹을 따르던 레포에 같은 그룹을 주면") {
+                    it("그룹 키를 새로 쓰지 않고 기본 그룹을 계속 따라야 한다") {
+                        val result =
+                            HarnessSelectionResolver.applySelection(
+                                manifest,
+                                HarnessSyncConfig(),
+                                selectedItemIds = listOf("claude/skills/git-commit", "claude/skills/test", "codex/skills/test"),
+                                enabled = true,
+                                groups = listOf("codex", "claude"),
+                            )
+
+                        result shouldBe HarnessSyncConfig()
+                    }
+                }
+
+                context("manifest에 없는 그룹이 포함되어 있으면") {
+                    it("잘못된 요청 오류를 던져야 한다") {
+                        val exception =
+                            shouldThrow<ExpectedException> {
+                                HarnessSelectionResolver.applySelection(
+                                    manifest,
+                                    HarnessSyncConfig(),
+                                    selectedItemIds = emptyList(),
+                                    enabled = true,
+                                    groups = listOf("claude", "unknown"),
+                                )
+                            }
+
+                        exception.statusCode shouldBe HttpStatus.BAD_REQUEST
+                    }
+                }
+
                 context("선택할 수 없는 항목이 포함되어 있으면") {
                     it("잘못된 요청 오류를 던져야 한다") {
                         listOf("unknown/item", "claude/skills/git-commit@v1").forEach { itemId ->
