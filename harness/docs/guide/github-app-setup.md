@@ -39,7 +39,7 @@ App은 공개 App이라 누구나 설치할 수 있습니다. 미등록 설치�
 
 | Variable | 값 |
 |----------|----|
-| `HARNESS_SYNC_TARGETS_URL` | prod DataGSM 웹 주소 + `/v1/harness/sync-targets`. stage는 DB가 달라 실제 등록 레포와 어긋나므로 쓰지 않습니다 |
+| `HARNESS_SYNC_TARGETS_URL` | prod DataGSM 웹의 `https` 주소 + `/v1/harness/sync-targets`. 토큰이 다른 곳으로 새지 않게 `https`가 아니거나 리다이렉트되면 실패합니다. stage는 DB가 달라 실제 등록 레포와 어긋나므로 쓰지 않습니다 |
 | `HARNESS_ALLOWED_OWNERS` | 프로젝트 등록 없이 동기화할 소유자, 쉼표 구분 (선택, 비우면 `themoment-team`) |
 
 목록 API를 호출하지 못하면 prepare 단계가 실패하고 그 회차의 동기화를 건너뜁니다. 빈 목록으로 진행해 모든 레포를 건너뛰는 일을 막기 위해서입니다.

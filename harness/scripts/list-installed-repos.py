@@ -50,6 +50,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import defaultdict
 from pathlib import Path
@@ -140,14 +141,25 @@ class SyncTargetsError(Exception):
     """DataGSM 동기화 대상 목록을 받지 못함. 빈 목록으로 진행하면 모든 레포를 건너뛰므로 실행 전체를 멈춘다."""
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    # urllib은 리다이렉트할 때 요청 헤더를 그대로 복사하므로 토큰이 다른 호스트로 넘어가지 않게 3xx를 오류로 올린다
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_SYNC_TARGETS_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def fetch_sync_targets(url: str, token: str) -> set[str]:
     """DataGSM 프로젝트에 등록된 레포를 소문자 owner/repo 집합으로 돌려준다."""
+    if urllib.parse.urlsplit(url).scheme != "https":
+        raise SyncTargetsError("동기화 대상 목록 주소는 https여야 합니다")
     req = urllib.request.Request(
         url,
         headers={SYNC_TOKEN_HEADER: token, "Accept": "application/json"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with _SYNC_TARGETS_OPENER.open(req, timeout=30) as resp:
             body = json.loads(resp.read())
     except urllib.error.HTTPError as e:
         raise SyncTargetsError(f"동기화 대상 목록 조회 실패 (HTTP {e.code})") from e

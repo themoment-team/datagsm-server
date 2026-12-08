@@ -1,9 +1,11 @@
+import http.server
 import importlib.util
 import io
 import json
 import os
 import pathlib
 import tempfile
+import threading
 import sys
 import types
 import unittest
@@ -249,7 +251,7 @@ class SyncTargetsTest(unittest.TestCase):
         return context
 
     def fetch(self, body=None, side_effect=None):
-        with patch.object(MODULE.urllib.request, "urlopen", return_value=self.response(body), side_effect=side_effect) as urlopen:
+        with patch.object(MODULE._SYNC_TARGETS_OPENER, "open", return_value=self.response(body), side_effect=side_effect) as urlopen:
             result = MODULE.fetch_sync_targets("https://example.test/v1/harness/sync-targets", "token")
         return result, urlopen
 
@@ -263,6 +265,30 @@ class SyncTargetsTest(unittest.TestCase):
         self.addCleanup(error.close)
         with self.assertRaisesRegex(MODULE.SyncTargetsError, "HTTP 401"):
             self.fetch(side_effect=error)
+
+    def test_non_https_url_is_rejected_before_sending_token(self):
+        with patch.object(MODULE._SYNC_TARGETS_OPENER, "open") as urlopen:
+            with self.assertRaisesRegex(MODULE.SyncTargetsError, "https"):
+                MODULE.fetch_sync_targets("http://example.test/v1/harness/sync-targets", "token")
+        urlopen.assert_not_called()
+
+    def test_redirect_is_not_followed(self):
+        class Redirect(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(302)
+                self.send_header("Location", "http://127.0.0.1:1/leak")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Redirect)
+        threading.Thread(target=server.handle_request, daemon=True).start()
+        self.addCleanup(server.server_close)
+        with self.assertRaises(MODULE.urllib.error.HTTPError) as caught:
+            MODULE._SYNC_TARGETS_OPENER.open(f"http://127.0.0.1:{server.server_port}/", timeout=5)
+        self.addCleanup(caught.exception.close)
+        self.assertEqual(caught.exception.code, 302)
 
     def test_malformed_response_raises(self):
         for body in ({"data": None}, {"data": {"repositories": "acme/api"}}, [], {"data": {"repositories": [1]}}):
