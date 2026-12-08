@@ -342,7 +342,7 @@ class ServerStatusRecorderTest :
                         } returns lifecycleEvent(ServerLifecycleEventType.STOPPED, checkedAt.minusMinutes(1))
                         every {
                             serverStatusChangeJpaRepository.findTopByServerTypeOrderByChangedAtDescIdDesc(ServerType.OPENAPI)
-                        } returns statusChange(ServerStatus.OPERATIONAL, checkedAt.minusHours(1))
+                        } returns statusChange(ServerStatus.DEPLOYING, checkedAt.minusMinutes(1))
                     }
 
                     it("유실된 시작 기록을 확인 시각으로 남겨 배포 중을 끝내야 한다") {
@@ -357,6 +357,9 @@ class ServerStatusRecorderTest :
                         eventSlot.captured.serverType shouldBe ServerType.OPENAPI
                         eventSlot.captured.eventType shouldBe ServerLifecycleEventType.STARTED
                         eventSlot.captured.occurredAt shouldBe checkedAt
+                        verify(exactly = 1) {
+                            serverStatusChangeJpaRepository.save(match { it.currentStatus == ServerStatus.OPERATIONAL })
+                        }
                     }
                 }
 
@@ -401,15 +404,17 @@ class ServerStatusRecorderTest :
                         } returns lifecycleEvent(ServerLifecycleEventType.STOPPED, checkedAt.minusSeconds(59))
                         every {
                             serverStatusChangeJpaRepository.findTopByServerTypeOrderByChangedAtDescIdDesc(ServerType.OPENAPI)
-                        } returns statusChange(ServerStatus.OPERATIONAL, checkedAt.minusHours(1))
+                        } returns statusChange(ServerStatus.DEPLOYING, checkedAt.minusSeconds(59))
                     }
 
-                    it("꺼지는 중인 서버의 응답일 수 있으므로 시작 기록을 남기지 않아야 한다") {
+                    it("꺼지는 중인 서버의 응답일 수 있으므로 확인 기록만 저장하고 시작 기록과 상태 변경은 남기지 않아야 한다") {
                         // When
                         serverStatusRecorder.recordHealthCheck(ServerType.OPENAPI, true, 45L, checkedAt, finishedAt)
 
                         // Then
+                        verify(exactly = 1) { serverHealthCheckJpaRepository.save(any()) }
                         verify(exactly = 0) { serverLifecycleEventJpaRepository.save(any()) }
+                        verify(exactly = 0) { serverStatusChangeJpaRepository.save(any()) }
                     }
                 }
 

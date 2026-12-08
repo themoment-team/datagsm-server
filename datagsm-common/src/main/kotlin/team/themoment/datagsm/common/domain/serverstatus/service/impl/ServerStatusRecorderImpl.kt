@@ -57,22 +57,22 @@ class ServerStatusRecorderImpl(
                 this.checkedAt = checkedAt
             },
         )
-        if (success) recoverMissingStart(serverType, checkedAt)
+        if (success) {
+            val latestStop = findLatestEvent(serverType, checkedAt)?.takeIf { it.eventType == ServerLifecycleEventType.STOPPED }
+            if (latestStop != null) {
+                // 종료 직후의 성공은 꺼지는 중인 서버의 응답일 수 있어, 배포 중이나 진행 중인 장애를 끝내지 않는다.
+                if (latestStop.occurredAt.isAfter(checkedAt.minusSeconds(SHUTDOWN_GRACE_SECONDS))) return
+                recoverMissingStart(serverType, checkedAt)
+            }
+        }
         recordStatusChange(serverType, status, checkedAt)
     }
 
     // 시작 기록이 유실되면 배포 중이 끝나지 않으므로, 종료 뒤 응답이 성공하면 시작 기록을 대신 남긴다.
-    // 종료 직후의 성공은 꺼지는 중인 서버의 응답일 수 있어 제외한다.
     private fun recoverMissingStart(
         serverType: ServerType,
         checkedAt: LocalDateTime,
     ) {
-        val latestEvent = findLatestEvent(serverType, checkedAt) ?: return
-        if (latestEvent.eventType != ServerLifecycleEventType.STOPPED ||
-            latestEvent.occurredAt.isAfter(checkedAt.minusSeconds(SHUTDOWN_GRACE_SECONDS))
-        ) {
-            return
-        }
         saveLifecycleEvent(serverType, ServerLifecycleEventType.STARTED, checkedAt)
         logger().warn("Recovered missing start event for {}", serverType)
     }
