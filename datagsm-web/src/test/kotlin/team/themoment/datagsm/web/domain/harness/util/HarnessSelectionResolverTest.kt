@@ -267,6 +267,22 @@ class HarnessSelectionResolverTest :
                     }
                 }
 
+                context("manifest와 대상 설정에 없는 그룹이 허용 그룹에 있으면") {
+                    it("그 그룹을 그대로 받아야 한다") {
+                        val result =
+                            HarnessSelectionResolver.applySelection(
+                                manifest,
+                                HarnessSyncConfig(groups = listOf("claude")),
+                                selectedItemIds = listOf("claude/skills/git-commit", "claude/skills/test"),
+                                enabled = true,
+                                groups = listOf("claude", "legacy"),
+                                knownGroups = listOf("claude", "legacy"),
+                            )
+
+                        result.groups shouldBe listOf("claude", "legacy")
+                    }
+                }
+
                 context("항목을 모두 해제하고 받는 그룹은 그대로 주면") {
                     it("그룹을 유지하고 해제한 항목만 받지 않아야 한다") {
                         val result =

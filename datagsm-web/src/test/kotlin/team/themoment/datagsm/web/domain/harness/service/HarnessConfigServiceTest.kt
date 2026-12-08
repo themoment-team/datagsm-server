@@ -204,6 +204,29 @@ class HarnessConfigServiceTest :
                         result.content shouldContain "claude/skills/git-commit: true"
                     }
                 }
+
+                context("기본 브랜치 설정에만 있는 사라진 그룹을 다른 대상 브랜치로 다시 보내면") {
+                    it("오류 없이 그 그룹을 받는 설정을 반환해야 한다") {
+                        every { mockAccessor.loadContext("acme", "api") } returns
+                            context(config = HarnessSyncConfig(baseBranch = "develop", groups = listOf("claude", "legacy")))
+                        every { mockAccessor.loadTargetConfig(any(), null) } returns target("develop")
+                        val service = PreviewHarnessConfigServiceImpl(mockAccessor)
+
+                        val result =
+                            service.execute(
+                                "acme",
+                                "api",
+                                PreviewHarnessConfigReqDto(
+                                    enabled = true,
+                                    selectedItemIds = listOf("claude/skills/git-commit", "claude/skills/test"),
+                                    groups = listOf("claude", "legacy"),
+                                ),
+                            )
+
+                        result.changed shouldBe true
+                        result.content shouldContain "- legacy"
+                    }
+                }
             }
         }
 

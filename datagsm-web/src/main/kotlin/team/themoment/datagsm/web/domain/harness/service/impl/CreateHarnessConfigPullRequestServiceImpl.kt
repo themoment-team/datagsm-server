@@ -54,6 +54,7 @@ class CreateHarnessConfigPullRequestServiceImpl(
                 selectedItemIds = reqDto.selectedItemIds,
                 enabled = reqDto.enabled,
                 groups = reqDto.groups,
+                knownGroups = context.config.groups.orEmpty(),
             )
         if (!change.changed) {
             throw ExpectedException("변경된 동기화 설정이 없습니다.", HttpStatus.BAD_REQUEST)

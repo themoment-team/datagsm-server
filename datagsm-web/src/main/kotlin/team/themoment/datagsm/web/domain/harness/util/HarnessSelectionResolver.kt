@@ -51,6 +51,9 @@ object HarnessSelectionResolver {
      * [groups]를 주면 자동으로 받는 그룹을 그 값으로 바꾼다. 빈 목록은 고른 항목만 받는 고정 선택이다.
      * 고른 항목이 없어도 [groups]를 주면 그 값을 따르므로, 해제한 항목은 받지 않고 그 그룹에 새로 추가되는 항목만 받는다.
      * null이면 기존 그룹을 유지하되, 고른 항목이 없으면 고정 선택으로 바꾼다.
+     *
+     * [knownGroups]는 manifest에 없어도 허용할 그룹이다. 상세 응답은 기본 브랜치 설정의 그룹을 보여주므로,
+     * 대상 브랜치가 달라도 그 값을 그대로 다시 보낼 수 있게 넘긴다.
      */
     fun applySelection(
         manifest: HarnessManifest,
@@ -58,13 +61,15 @@ object HarnessSelectionResolver {
         selectedItemIds: Collection<String>,
         enabled: Boolean,
         groups: List<String>? = null,
+        knownGroups: Collection<String> = emptyList(),
     ): HarnessSyncConfig {
         val selectableIds = manifest.selectableItems.map { it.id }.toSet()
         if (!selectableIds.containsAll(selectedItemIds)) {
             throw ExpectedException("선택할 수 없는 동기화 항목이 포함되어 있습니다.", HttpStatus.BAD_REQUEST)
         }
-        // 상세 응답은 레포 설정의 그룹을 그대로 보여주므로, manifest에서 사라졌어도 이미 적혀 있던 그룹은 다시 보내도 받는다
-        if (groups != null && !(manifest.groupNames + config.groups.orEmpty()).containsAll(groups)) {
+        // manifest에서 사라졌어도 레포 설정에 이미 적혀 있던 그룹은 다시 보내도 받는다
+        val allowedGroups = manifest.groupNames + config.groups.orEmpty() + knownGroups
+        if (groups != null && !allowedGroups.containsAll(groups)) {
             throw ExpectedException("선택할 수 없는 동기화 그룹이 포함되어 있습니다.", HttpStatus.BAD_REQUEST)
         }
 

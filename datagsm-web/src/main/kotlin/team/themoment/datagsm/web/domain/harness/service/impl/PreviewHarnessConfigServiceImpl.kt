@@ -25,6 +25,7 @@ class PreviewHarnessConfigServiceImpl(
                 selectedItemIds = reqDto.selectedItemIds,
                 enabled = reqDto.enabled,
                 groups = reqDto.groups,
+                knownGroups = context.config.groups.orEmpty(),
             )
         return HarnessConfigPreviewResDto(
             content = change.content,
