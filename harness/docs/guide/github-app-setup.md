@@ -72,7 +72,8 @@ harness:
     token: "<fine-grained token>"
 ```
 
-- 토큰이 없으면 지금 동기화만 503을 돌려주고, 상세 조회의 `latestSyncRun`은 비어 있습니다. 다른 하네스 API는 그대로 동작합니다.
+- 토큰이 없거나 만료·취소되어 GitHub이 거부하면 지금 동기화만 503을 돌려주고(서버 로그에 `Rejected harness sync token`), 상세 조회의 `latestSyncRun`은 비어 있습니다. 다른 하네스 API는 그대로 동작합니다.
+- 실행 결과는 워크플로의 결론을 따릅니다. 레포 하나라도 동기화에 실패하면 report 잡이 실패로 끝나므로 `FAILED`로 보입니다.
 - 토큰은 만료일이 있으므로 만료 전에 새로 만들어 두 yml을 함께 바꿉니다.
 - 워크플로 파일 이름이 바뀌면 `harness.sync.workflow`를 지정합니다. 기본값은 `datagsm-harness-sync.yaml`이며, `harness.source.ref` 브랜치의 워크플로를 실행합니다.
 - 서버는 실행 기록을 저장하지 않고 워크플로의 실행 이름(`Sync AI Harness files · owner/repo`)으로 레포별 최근 실행을 찾습니다.
