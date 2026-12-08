@@ -47,6 +47,7 @@ class HarnessRepositoryResolverTest :
                     ),
                     project(1L, "DataGSM", "https://github.com/themoment-team/datagsm-server.git", "https://datagsm.kr"),
                     project(3L, "개인 프로젝트", "https://github.com/acme/api/tree/main"),
+                    project(4L, "GitLab 프로젝트", " https://gitlab.com/acme/api ", "https://DataGSM.kr", ""),
                 )
         }
 
@@ -54,12 +55,23 @@ class HarnessRepositoryResolverTest :
             describe("findMyRepositories 메서드는") {
                 context("내 프로젝트들에 GitHub 레포가 등록되어 있으면") {
                     it("올바른 레포만 한 번씩, 등록한 프로젝트와 함께 반환해야 한다") {
-                        val result = resolver.findMyRepositories()
+                        val result = resolver.findMyRepositories().github
 
                         result.map { it.repository.fullName } shouldContainExactly
                             listOf("themoment-team/datagsm-front", "themoment-team/datagsm-server")
                         result[1].projects shouldContainExactly
                             listOf(HarnessProjectResDto(1L, "DataGSM"), HarnessProjectResDto(2L, "DataGSM 웹"))
+                    }
+                }
+
+                context("GitHub 레포 형식이 아닌 주소가 등록되어 있으면") {
+                    it("빈 값은 빼고 대소문자만 다른 주소는 한 번만, 등록한 프로젝트와 함께 반환해야 한다") {
+                        val result = resolver.findMyRepositories().unsupported
+
+                        result.map { it.url } shouldContainExactly
+                            listOf("https://datagsm.kr", "https://github.com/acme/api/tree/main", "https://gitlab.com/acme/api")
+                        result[0].projects shouldContainExactly
+                            listOf(HarnessProjectResDto(1L, "DataGSM"), HarnessProjectResDto(4L, "GitLab 프로젝트"))
                     }
                 }
             }

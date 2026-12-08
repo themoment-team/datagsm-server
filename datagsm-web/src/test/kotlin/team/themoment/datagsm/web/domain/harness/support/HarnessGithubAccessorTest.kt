@@ -93,6 +93,44 @@ class HarnessGithubAccessorTest :
                 }
             }
 
+            describe("findSyncEnabled 메서드는") {
+                beforeEach {
+                    every { mockTokenProvider.getInstallationToken(42L) } returns "ghs_api"
+                }
+
+                context("기본 브랜치 설정에서 동기화를 껐으면") {
+                    it("false를 돌려주고 60초 동안은 다시 읽지 않아야 한다") {
+                        every { mockGithubApiClient.findFileContent("ghs_api", "acme", "api", ".harness/sync.yml", null) } returns
+                            "enabled: false\n"
+
+                        accessor.findSyncEnabled(api, 42L) shouldBe false
+                        accessor.findSyncEnabled(api, 42L) shouldBe false
+                        clock.now = clock.now.plus(Duration.ofSeconds(61))
+                        accessor.findSyncEnabled(api, 42L) shouldBe false
+
+                        verify(exactly = 2) { mockGithubApiClient.findFileContent(any(), any(), any(), any(), any()) }
+                    }
+                }
+
+                context("설정 파일이 없으면") {
+                    it("동기화 엔진처럼 켜진 것으로 봐야 한다") {
+                        every { mockGithubApiClient.findFileContent("ghs_api", "acme", "api", ".harness/sync.yml", null) } returns null
+
+                        accessor.findSyncEnabled(api, 42L) shouldBe true
+                    }
+                }
+
+                context("설정 파일 형식이 올바르지 않으면") {
+                    it("목록 전체가 실패하지 않도록 null을 돌려주고 캐시하지 않아야 한다") {
+                        every { mockGithubApiClient.findFileContent("ghs_api", "acme", "api", ".harness/sync.yml", null) } returnsMany
+                            listOf("enabled: [\n", "enabled: true\n")
+
+                        accessor.findSyncEnabled(api, 42L) shouldBe null
+                        accessor.findSyncEnabled(api, 42L) shouldBe true
+                    }
+                }
+            }
+
             describe("loadManifest 메서드는") {
                 context("60초 안에 다시 읽으면") {
                     it("캐시한 manifest를 돌려주고, 지나면 다시 읽어야 한다") {
