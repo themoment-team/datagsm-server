@@ -20,9 +20,13 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       database: 0
+  flyway:
+    # 운영 중인 DB에 이력 테이블이 없으면 V1(도입 시점 스키마)으로 표시하고 그 이후 버전만 실행한다
+    baseline-on-migrate: true
+    baseline-version: 1
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: true
     properties:
       hibernate:
