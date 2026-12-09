@@ -8,6 +8,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.springframework.http.HttpStatus
+import org.springframework.web.client.ResourceAccessException
 import team.themoment.datagsm.common.domain.harness.constant.HarnessSyncRunState
 import team.themoment.datagsm.web.domain.harness.dto.internal.GithubRepositoryRef
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessManifest
@@ -134,6 +135,32 @@ class HarnessSyncServiceTest :
 
                         accessor.dispatch(repository) shouldBe
                             "https://github.com/themoment-team/datagsm-server/actions/workflows/sync.yaml"
+                    }
+                }
+
+                context("실행 요청의 응답이 늦어 끊겼지만 진행 중인 이 레포의 실행이 있으면") {
+                    it("이미 시작된 실행이므로 그 실행 주소를 반환해야 한다") {
+                        every { mockGithubApiClient.dispatchWorkflow(any(), any(), any(), any(), any(), any()) } throws
+                            ResourceAccessException("Read timed out")
+                        every { mockGithubApiClient.listDispatchedWorkflowRuns(any(), any(), any(), any()) } returns
+                            listOf(run("Sync AI Harness files · Acme/API", status = "queued", conclusion = null))
+                        val accessor = HarnessSyncWorkflowAccessor(syncEnvironment, mockGithubApiClient)
+
+                        accessor.dispatch(repository) shouldBe "https://github.com/run/1"
+                    }
+                }
+
+                context("실행 요청의 응답이 늦어 끊겼고 진행 중인 이 레포의 실행도 없으면") {
+                    it("GitHub 요청 실패 오류를 던져야 한다") {
+                        every { mockGithubApiClient.dispatchWorkflow(any(), any(), any(), any(), any(), any()) } throws
+                            ResourceAccessException("Read timed out")
+                        every { mockGithubApiClient.listDispatchedWorkflowRuns(any(), any(), any(), any()) } returns
+                            listOf(run("Sync AI Harness files · Acme/API"))
+                        val accessor = HarnessSyncWorkflowAccessor(syncEnvironment, mockGithubApiClient)
+
+                        val exception = shouldThrow<ExpectedException> { accessor.dispatch(repository) }
+
+                        exception.statusCode shouldBe HttpStatus.BAD_GATEWAY
                     }
                 }
             }

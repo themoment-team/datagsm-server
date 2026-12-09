@@ -39,6 +39,7 @@ class HarnessSyncWorkflowAccessor(
     /**
      * 동기화를 실행하고 그 실행의 GitHub Actions 주소를 돌려준다.
      * [repository]는 GitHub이 돌려준 이름이어야 한다. 엔진이 설치 레포 이름과 대소문자까지 같은지 비교한다.
+     * 실행 요청의 응답을 받지 못하면 진행 중인 이 레포의 실행을 찾아 돌려주고, 찾지 못하면 502를 던진다.
      */
     fun dispatch(repository: GithubRepositoryRef): String {
         val sync = harnessEnvironment.sync
@@ -48,14 +49,21 @@ class HarnessSyncWorkflowAccessor(
         }
         val source = harnessEnvironment.source
         val run =
-            githubApiClient.dispatchWorkflow(
-                token = sync.token,
-                owner = source.owner,
-                repo = source.repo,
-                workflow = sync.workflow,
-                ref = source.ref,
-                inputs = mapOf(TARGET_INPUT to repository.fullName),
-            )
+            try {
+                githubApiClient.dispatchWorkflow(
+                    token = sync.token,
+                    owner = source.owner,
+                    repo = source.repo,
+                    workflow = sync.workflow,
+                    ref = source.ref,
+                    inputs = mapOf(TARGET_INPUT to repository.fullName),
+                )
+            } catch (e: RestClientException) {
+                // 응답이 늦어 끊겨도 실행은 이미 만들어졌을 수 있다. 실행 직전에 진행 중인 실행이 없음을 확인했으므로 찾은 실행은 이번 요청의 것이다
+                logger().warn("Failed to receive harness sync dispatch response for {}", repository.fullName, e)
+                return findRunningUrl(repository)
+                    ?: throw ExpectedException("GitHub 요청을 처리하지 못했습니다.", HttpStatus.BAD_GATEWAY)
+            }
         if (run != null) {
             logger().info("Requested harness sync run {} for {}", run.workflowRunId, repository.fullName)
             return run.htmlUrl
