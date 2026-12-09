@@ -180,6 +180,53 @@ class HarnessConfigServiceTest :
                         result.changed shouldBe false
                     }
                 }
+
+                context("같은 항목을 고르고 그룹만 빈 목록으로 바꾸면") {
+                    it("받는 항목은 그대로지만 고정 선택으로 바뀌었다고 반환해야 한다") {
+                        every { mockAccessor.loadContext("acme", "api") } returns context()
+                        every { mockAccessor.loadTargetConfig(any(), null) } returns target("main")
+                        val service = PreviewHarnessConfigServiceImpl(mockAccessor)
+
+                        val result =
+                            service.execute(
+                                "acme",
+                                "api",
+                                PreviewHarnessConfigReqDto(
+                                    enabled = true,
+                                    selectedItemIds = listOf("claude/skills/git-commit", "claude/skills/test"),
+                                    groups = emptyList(),
+                                ),
+                            )
+
+                        result.changed shouldBe true
+                        result.addedItemIds shouldBe emptyList()
+                        result.removedItemIds shouldBe emptyList()
+                        result.content shouldContain "claude/skills/git-commit: true"
+                    }
+                }
+
+                context("기본 브랜치 설정에만 있는 사라진 그룹을 다른 대상 브랜치로 다시 보내면") {
+                    it("오류 없이 그 그룹을 받는 설정을 반환해야 한다") {
+                        every { mockAccessor.loadContext("acme", "api") } returns
+                            context(config = HarnessSyncConfig(baseBranch = "develop", groups = listOf("claude", "legacy")))
+                        every { mockAccessor.loadTargetConfig(any(), null) } returns target("develop")
+                        val service = PreviewHarnessConfigServiceImpl(mockAccessor)
+
+                        val result =
+                            service.execute(
+                                "acme",
+                                "api",
+                                PreviewHarnessConfigReqDto(
+                                    enabled = true,
+                                    selectedItemIds = listOf("claude/skills/git-commit", "claude/skills/test"),
+                                    groups = listOf("claude", "legacy"),
+                                ),
+                            )
+
+                        result.changed shouldBe true
+                        result.content shouldContain "- legacy"
+                    }
+                }
             }
         }
 
@@ -274,6 +321,19 @@ class HarnessConfigServiceTest :
                         service.execute("acme", "api", disableRequest)
 
                         title.captured shouldBe "chore: AI 하네스 동기화 설정 변경"
+                    }
+                }
+
+                context("자동으로 받는 그룹을 바꾸면") {
+                    it("PR 본문에 바뀐 그룹을 적어야 한다") {
+                        val body = slot<String>()
+                        every {
+                            mockGithubApiClient.createPullRequest(any(), any(), any(), any(), "develop", any(), capture(body))
+                        } answers { pullRequest(16, arg(3), state = "open") }
+
+                        service.execute("acme", "api", disableRequest.copy(groups = emptyList()))
+
+                        body.captured shouldContain "- 자동으로 받는 그룹: 없음 (고른 항목만 받음)"
                     }
                 }
 
