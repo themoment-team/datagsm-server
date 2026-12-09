@@ -114,7 +114,7 @@ class DiscordAdminReviewListener(
     private fun String.escapeMarkdown(): String =
         buildString {
             for (character in this@escapeMarkdown.trim().replace(Regex("\\s+"), " ")) {
-                if (character in "\\\\`*_~|<>#[]()") append('\\')
+                if (character in "\\`*_~|<>#[]()") append('\\')
                 append(character)
             }
         }.ifEmpty { "미등록" }
