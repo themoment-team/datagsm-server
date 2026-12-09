@@ -8,6 +8,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.springframework.http.HttpStatus
+import org.springframework.web.client.ResourceAccessException
 import team.themoment.datagsm.web.domain.harness.dto.internal.GithubRepositoryRef
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessManifest
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessRepositoryContext
@@ -126,6 +127,16 @@ class HarnessGithubAccessorTest :
                     it("목록 전체가 실패하지 않도록 null을 돌려주고 캐시하지 않아야 한다") {
                         every { mockGithubApiClient.findFileContent("ghs_api", "acme", "api", ".harness/sync.yml", null) } returnsMany
                             listOf("enabled: [\n", "enabled: true\n")
+
+                        accessor.findSyncEnabled(api, 42L) shouldBe null
+                        accessor.findSyncEnabled(api, 42L) shouldBe true
+                    }
+                }
+
+                context("GitHub에 닿지 못해 설정 파일을 읽지 못하면") {
+                    it("목록 전체가 실패하지 않도록 null을 돌려주고 캐시하지 않아야 한다") {
+                        every { mockGithubApiClient.findFileContent("ghs_api", "acme", "api", ".harness/sync.yml", null) } throws
+                            ResourceAccessException("Read timed out") andThen "enabled: true\n"
 
                         accessor.findSyncEnabled(api, 42L) shouldBe null
                         accessor.findSyncEnabled(api, 42L) shouldBe true

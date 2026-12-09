@@ -150,7 +150,7 @@ class GithubApiClientTest :
                     }
                 }
 
-                context("ref를 생략하면") {
+                context("ref가 null이면") {
                     it("ref 없이 요청해 기본 브랜치에서 읽어야 한다") {
                         server
                             .expect(requestTo("https://api.github.com/repos/acme/api/contents/.harness/sync.yml"))
