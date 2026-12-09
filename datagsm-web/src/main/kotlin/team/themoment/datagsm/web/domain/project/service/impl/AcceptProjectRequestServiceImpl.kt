@@ -44,6 +44,7 @@ class AcceptProjectRequestServiceImpl(
 
         val originalProject = request.originalProject
         val isNewProject = originalProject == null
+        originalProject?.let(projectJpaRepository::refreshForUpdate)
 
         if (isNewProject && projectJpaRepository.existsByName(request.name)) {
             throw ExpectedException("이미 존재하는 프로젝트 이름입니다.", HttpStatus.CONFLICT)
@@ -55,7 +56,11 @@ class AcceptProjectRequestServiceImpl(
         val oldObj: Any =
             if (isNewProject) EmptyEventObject() else projectEditRequestMapper.toEventObject(originalProject)
 
-        val project = originalProject ?: ProjectJpaEntity().apply { status = ProjectStatus.ACTIVE }
+        val project =
+            originalProject ?: ProjectJpaEntity().apply {
+                status = ProjectStatus.ACTIVE
+                appliedBy = request.requestedBy
+            }
         applySnapshot(project, request)
 
         val savedProject = projectJpaRepository.save(project)
@@ -91,9 +96,6 @@ class AcceptProjectRequestServiceImpl(
         project.techStacks = request.techStacks.toMutableSet()
         project.iconKey = request.iconKey
         project.deploymentUrl = request.deploymentUrl
-        if (project.appliedBy == null) {
-            project.appliedBy = request.requestedBy
-        }
     }
 
     private fun toProjectResDto(project: ProjectJpaEntity): ProjectResDto =

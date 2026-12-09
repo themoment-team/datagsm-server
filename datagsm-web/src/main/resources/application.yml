@@ -30,6 +30,11 @@ spring:
         dialect: org.hibernate.dialect.MySQLDialect
         default_batch_fetch_size: 100
     open-in-view: false
+  task:
+    scheduling:
+      pool:
+        # 집계나 정리가 오래 걸려도 1분마다 하는 서버 상태 확인이 밀리지 않게 한다
+        size: 2
   http:
     clients:
       # GitHub API처럼 Boot가 만든 RestClient.Builder로 호출하는 외부 요청이 응답 없이 스레드를 붙잡지 않게 한다
@@ -80,6 +85,14 @@ harness:
     private-key: ${HARNESS_APP_PRIVATE_KEY:}
   sync-targets:
     token: ${HARNESS_SYNC_TARGETS_TOKEN:}
+server-status:
+  health-check:
+    timeout: 3s
+    urls:
+      web: ${WEB_HEALTH_CHECK_URL:http://localhost:8080/v1/health}
+      oauth-authorization: ${OAUTH_AUTHORIZATION_HEALTH_CHECK_URL:http://localhost:8081/v1/health}
+      openapi: ${OPENAPI_HEALTH_CHECK_URL:http://localhost:8082/v1/health}
+      oauth-userinfo: ${OAUTH_USERINFO_HEALTH_CHECK_URL:http://localhost:8083/v1/health}
 storage:
   project-icon:
     bucket: ${PROJECT_ICON_BUCKET:datagsm-assets}

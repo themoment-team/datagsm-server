@@ -98,6 +98,7 @@ class QueryMyProjectServiceImpl(
             participants = project.participants.map { projectEditRequestMapper.toParticipantInfo(it) },
             repositories = project.repositories.toList(),
             techStacks = project.techStacks.toList(),
+            hasDeletionRequestPermission = project.deletionRequestHolderId == studentId,
         )
 
     private fun toResDto(
@@ -125,6 +126,7 @@ class QueryMyProjectServiceImpl(
             participants = request.participants.map { projectEditRequestMapper.toParticipantInfo(it) },
             repositories = request.repositories.toList(),
             techStacks = request.techStacks.toList(),
+            hasDeletionRequestPermission = originalProject?.deletionRequestHolderId == studentId,
         )
 
     private fun resolveRole(

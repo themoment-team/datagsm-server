@@ -16,6 +16,9 @@ import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubInstallatio
 import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubInstallationTokenApiResponse
 import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubPullRequestApiResponse
 import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubRepositoryApiResponse
+import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubWorkflowDispatchApiResponse
+import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubWorkflowRunApiResponse
+import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubWorkflowRunListApiResponse
 import team.themoment.sdk.exception.ExpectedException
 import team.themoment.sdk.logging.logger.logger
 import java.util.Base64
@@ -44,6 +47,7 @@ class GithubApiClient(
         private const val PAGE_SIZE = 100
         private const val MAX_BRANCH_PAGES = 10
         private const val ERROR_BODY_LOG_LIMIT = 300
+        private val ACTIONS_TOKEN_FAILURE_STATUSES = setOf(401, 403, 404)
     }
 
     /** App이 레포에 설치되어 있지 않으면 null을 돌려준다. App JWT로 호출한다. */
@@ -85,21 +89,23 @@ class GithubApiClient(
         findRepository(token, owner, repo)
             ?: throw ExpectedException("GitHub 레포지토리를 찾을 수 없습니다.", HttpStatus.NOT_FOUND)
 
-    /** 파일이 없으면 null을 돌려준다. `path`는 레포 루트 기준 경로다. */
+    /** 파일이 없으면 null을 돌려준다. `path`는 레포 루트 기준 경로이고, `ref`가 null이면 기본 브랜치에서 읽는다. 빠뜨리지 않도록 기본값을 두지 않는다 */
     fun findFileContent(
         token: String,
         owner: String,
         repo: String,
         path: String,
-        ref: String,
+        ref: String?,
     ): String? =
         restClient
             .get()
             .uri { builder ->
-                builder
-                    .pathSegment("repos", owner, repo, "contents", *path.split("/").toTypedArray())
-                    .queryParam("ref", "{ref}")
-                    .build(ref)
+                builder.pathSegment("repos", owner, repo, "contents", *path.split("/").toTypedArray())
+                if (ref == null) {
+                    builder.build()
+                } else {
+                    builder.queryParam("ref", "{ref}").build(ref)
+                }
             }.headers {
                 it.setBearerAuth(token)
                 it.set(HttpHeaders.ACCEPT, RAW_MEDIA_TYPE)
@@ -207,6 +213,29 @@ class GithubApiClient(
                     else -> response.bodyTo(GithubRepositoryApiResponse::class.java)
                 }
             }
+
+    /** [branch]에서 이 레포로 보낸 열린 PR이 있는지 확인한다. 열린 PR이 많아도 브랜치 이름으로 바로 찾는다 */
+    fun hasOpenPullRequest(
+        token: String,
+        owner: String,
+        repo: String,
+        branch: String,
+    ): Boolean =
+        restClient
+            .get()
+            .uri { builder ->
+                builder
+                    .path("/repos/{owner}/{repo}/pulls")
+                    .queryParam("state", "open")
+                    .queryParam("head", "{head}")
+                    .queryParam("per_page", 1)
+                    .build(owner, repo, "$owner:$branch")
+            }.headers { it.setBearerAuth(token) }
+            .retrieve()
+            .onStatus({ it.isError }) { request, response -> throw upstreamFailure(request, response) }
+            .body<List<GithubPullRequestApiResponse>>()
+            .orEmpty()
+            .isNotEmpty()
 
     /** 생성 시각 내림차순으로 최근 PR 100개를 돌려준다 */
     fun listRecentPullRequests(
@@ -336,6 +365,60 @@ class GithubApiClient(
             .onStatus({ it.isError }) { request, response -> throw upstreamFailure(request, response) }
             .body<GithubPullRequestApiResponse>()
             ?: throw emptyResponse()
+
+    /** `workflow_dispatch` 워크플로를 실행하고, 만들어진 실행의 ID와 주소를 돌려받는다. */
+    fun dispatchWorkflow(
+        token: String,
+        owner: String,
+        repo: String,
+        workflow: String,
+        ref: String,
+        inputs: Map<String, String>,
+    ): GithubWorkflowDispatchApiResponse? =
+        restClient
+            .post()
+            .uri("/repos/{owner}/{repo}/actions/workflows/{workflow}/dispatches", owner, repo, workflow)
+            .headers { it.setBearerAuth(token) }
+            .body(mapOf("ref" to ref, "inputs" to inputs, "return_run_details" to true))
+            .retrieve()
+            .onStatus({ it.isError }) { request, response -> throw actionsFailure(request, response) }
+            .body<GithubWorkflowDispatchApiResponse>()
+
+    /** `workflow_dispatch`로 실행된 최근 실행을 최신순으로 한 페이지 돌려준다. */
+    fun listDispatchedWorkflowRuns(
+        token: String,
+        owner: String,
+        repo: String,
+        workflow: String,
+    ): List<GithubWorkflowRunApiResponse> =
+        restClient
+            .get()
+            .uri(
+                "/repos/{owner}/{repo}/actions/workflows/{workflow}/runs?event=workflow_dispatch&per_page={perPage}",
+                owner,
+                repo,
+                workflow,
+                PAGE_SIZE,
+            ).headers { it.setBearerAuth(token) }
+            .retrieve()
+            .onStatus({ it.isError }) { request, response -> throw actionsFailure(request, response) }
+            .body<GithubWorkflowRunListApiResponse>()
+            ?.workflowRuns
+            ?: throw emptyResponse()
+
+    /**
+     * Actions API는 지금 동기화 전용 토큰으로만 부른다. 토큰이 만료·취소되었거나 권한이 없으면 다른 GitHub 장애와 구분되도록
+     * 설정 문제(503)로 돌려준다.
+     */
+    private fun actionsFailure(
+        request: HttpRequest,
+        response: ClientHttpResponse,
+    ): ExpectedException {
+        val failure = upstreamFailure(request, response)
+        if (response.statusCode.value() !in ACTIONS_TOKEN_FAILURE_STATUSES) return failure
+        logger().error("Rejected harness sync token for GitHub Actions API {}", request.uri.path)
+        return ExpectedException("지금 동기화를 사용할 수 없습니다.", HttpStatus.SERVICE_UNAVAILABLE)
+    }
 
     private fun upstreamFailure(
         request: HttpRequest,

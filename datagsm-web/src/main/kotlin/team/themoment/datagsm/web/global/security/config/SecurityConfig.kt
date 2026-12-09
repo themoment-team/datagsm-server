@@ -73,6 +73,8 @@ class SecurityConfig(
                         HttpMethod.POST,
                         "/v1/students/me/projects",
                         "/v1/students/me/projects/icons/upload-url",
+                        "/v1/students/me/projects/{projectId}/deletion-requests",
+                        "/v1/students/me/projects/{projectId}/deletion-permission/transfer",
                     ).authenticated()
                     .requestMatchers(HttpMethod.PUT, "/v1/students/me/projects/{projectId}")
                     .authenticated()
