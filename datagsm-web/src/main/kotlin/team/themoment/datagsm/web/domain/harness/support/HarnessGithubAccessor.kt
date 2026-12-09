@@ -44,7 +44,6 @@ class HarnessGithubAccessor(
     companion object {
         const val CONFIG_PATH = ".harness/sync.yml"
         const val CONFIG_BRANCH_PREFIX = "harness-config/"
-        const val DEFAULT_SYNC_BRANCH_PREFIX = "harness-sync/"
         private val CACHE_TTL = Duration.ofSeconds(60)
         private val BRANCH_NAME = Regex(HarnessBranchName.PATTERN)
 
@@ -193,10 +192,8 @@ class HarnessGithubAccessor(
         return HarnessTargetConfig(branch, headSha, configSource, HarnessYamlParser.parseSyncConfig(configSource))
     }
 
-    private fun sourceRepository(): GithubRepositoryRef {
-        val (owner, repo) = harnessEnvironment.source.repository.split('/', limit = 2)
-        return GithubRepositoryRef(owner, repo)
-    }
+    private fun sourceRepository(): GithubRepositoryRef =
+        GithubRepositoryRef(harnessEnvironment.source.owner, harnessEnvironment.source.repo)
 
     private data class Cached<T>(
         val value: T,

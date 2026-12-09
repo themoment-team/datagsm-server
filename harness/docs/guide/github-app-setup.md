@@ -55,6 +55,29 @@ harness:
 - 설정이 없으면 서버는 정상으로 뜨고, 하네스 API만 503을 돌려줍니다.
 - 원본 위치는 기본값(`themoment-team/datagsm-server`의 `master`, `harness/sync-manifest.yml`)을 쓰며, 바꿔야 할 때만 `harness.source.repository`, `harness.source.ref`, `harness.source.manifest-path`를 지정합니다.
 
+### 지금 동기화 토큰
+
+"지금 동기화"(`POST /v1/harness/repositories/{owner}/{repo}/sync`)는 원본 레포의 동기화 워크플로를 그 레포만 대상으로 실행합니다. 워크플로 실행은 App 권한이 아니라 **datagsm-server 전용 토큰**으로 합니다. App에 Actions 권한을 주면 설치한 모든 레포의 Actions까지 다룰 수 있게 되기 때문입니다.
+
+1. GitHub **Settings → Developer settings → Fine-grained personal access tokens**에서 토큰을 만듭니다.
+   - Resource owner: `themoment-team`
+   - Repository access: **Only select repositories** → `datagsm-server`
+   - Permissions: **Actions: Read and write** (Metadata: Read는 자동으로 붙습니다)
+   - 조직이 fine-grained 토큰 승인을 요구하면 조직 관리자의 승인이 필요합니다.
+2. 두 환경의 yml에 추가합니다.
+
+```yaml
+harness:
+  sync:
+    token: "<fine-grained token>"
+```
+
+- 토큰이 없거나 만료·취소되어 GitHub이 거부하면 지금 동기화만 503을 돌려주고(서버 로그에 `Rejected harness sync token`), 상세 조회의 `latestSyncRun`은 비어 있습니다. 다른 하네스 API는 그대로 동작합니다.
+- 실행 결과는 워크플로의 결론을 따릅니다. 레포 하나라도 동기화에 실패하면 report 잡이 실패로 끝나므로 `FAILED`로 보입니다.
+- 토큰은 만료일이 있으므로 만료 전에 새로 만들어 두 yml을 함께 바꿉니다.
+- 워크플로 파일 이름이 바뀌면 `harness.sync.workflow`를 지정합니다. 기본값은 `datagsm-harness-sync.yaml`이며, `harness.source.ref` 브랜치의 워크플로를 실행합니다.
+- 서버는 실행 기록을 저장하지 않고 워크플로의 실행 이름(`Sync AI Harness files · owner/repo`)으로 레포별 최근 실행을 찾습니다.
+
 ## App 설정
 
 GitHub App 설정 화면(**Settings → Developer settings → GitHub Apps**)에서 다음을 확인합니다. Callback URL과 사용자 인증 설정은 예전 대시보드가 로그인에 쓰므로, 대시보드를 내린 뒤에 바꿉니다.

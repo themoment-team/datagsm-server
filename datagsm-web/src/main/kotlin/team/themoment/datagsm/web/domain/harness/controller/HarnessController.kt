@@ -21,12 +21,14 @@ import team.themoment.datagsm.common.domain.harness.dto.response.HarnessInstallU
 import team.themoment.datagsm.common.domain.harness.dto.response.HarnessPullRequestResDto
 import team.themoment.datagsm.common.domain.harness.dto.response.HarnessRepositoryDetailResDto
 import team.themoment.datagsm.common.domain.harness.dto.response.HarnessRepositoryListResDto
+import team.themoment.datagsm.common.domain.harness.dto.response.HarnessSyncRunResDto
 import team.themoment.datagsm.web.domain.harness.service.CreateHarnessConfigPullRequestService
 import team.themoment.datagsm.web.domain.harness.service.PreviewHarnessConfigService
 import team.themoment.datagsm.web.domain.harness.service.QueryHarnessBranchService
 import team.themoment.datagsm.web.domain.harness.service.QueryHarnessInstallUrlService
 import team.themoment.datagsm.web.domain.harness.service.QueryHarnessRepositoryDetailService
 import team.themoment.datagsm.web.domain.harness.service.QueryHarnessRepositoryService
+import team.themoment.datagsm.web.domain.harness.service.RequestHarnessSyncService
 
 @Tag(
     name = "AI Harness",
@@ -41,6 +43,7 @@ class HarnessController(
     private val queryHarnessBranchService: QueryHarnessBranchService,
     private val previewHarnessConfigService: PreviewHarnessConfigService,
     private val createHarnessConfigPullRequestService: CreateHarnessConfigPullRequestService,
+    private val requestHarnessSyncService: RequestHarnessSyncService,
 ) {
     @Operation(
         summary = "내 프로젝트 레포지토리 목록 조회",
@@ -164,4 +167,33 @@ class HarnessController(
         @Parameter(description = "레포지토리 이름") @PathVariable repo: String,
         @RequestBody @Valid reqDto: CreateHarnessConfigPullRequestReqDto,
     ): HarnessPullRequestResDto = createHarnessConfigPullRequestService.execute(owner, repo, reqDto)
+
+    @Operation(
+        summary = "지금 동기화",
+        description =
+            "이 레포지토리만 대상으로 동기화를 바로 실행합니다. 결과는 기존 동기화와 같이 동기화 PR로 열리며, " +
+                "실행 상태와 GitHub Actions 주소는 응답과 상세 조회의 latestSyncRun으로 확인합니다.",
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "실행 요청 성공"),
+            ApiResponse(responseCode = "403", description = "내 프로젝트에 등록된 레포지토리가 아님", content = [Content()]),
+            ApiResponse(responseCode = "404", description = "AI 하네스가 설치되지 않은 레포지토리", content = [Content()]),
+            ApiResponse(
+                responseCode = "409",
+                description =
+                    "동기화가 꺼져 있거나, 동기화할 항목이 없거나, 열린 동기화 PR이 있거나, 이 레포의 동기화가 이미 진행 중임. " +
+                        "거의 동시에 들어온 두 요청은 둘 다 실행될 수 있음",
+                content = [Content()],
+            ),
+            ApiResponse(responseCode = "422", description = "레포지토리의 .harness/sync.yml 형식이 올바르지 않음", content = [Content()]),
+            ApiResponse(responseCode = "502", description = "GitHub 요청 실패", content = [Content()]),
+            ApiResponse(responseCode = "503", description = "지금 동기화 토큰 또는 AI 하네스 원본을 사용할 수 없음", content = [Content()]),
+        ],
+    )
+    @PostMapping("/{owner}/{repo}/sync")
+    fun requestSync(
+        @Parameter(description = "레포지토리 소유자") @PathVariable owner: String,
+        @Parameter(description = "레포지토리 이름") @PathVariable repo: String,
+    ): HarnessSyncRunResDto = requestHarnessSyncService.execute(owner, repo)
 }

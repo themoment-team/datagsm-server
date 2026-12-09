@@ -255,5 +255,173 @@ class GithubApiClientTest :
                     }
                 }
             }
+
+            describe("dispatchWorkflow 메서드는") {
+                context("워크플로를 실행하면") {
+                    it("실행 정보를 돌려받도록 요청하고 만들어진 실행의 ID와 주소를 반환해야 한다") {
+                        server
+                            .expect(
+                                requestTo(
+                                    "https://api.github.com/repos/themoment-team/datagsm-server/actions/workflows/sync.yaml/dispatches",
+                                ),
+                            ).andExpect(method(HttpMethod.POST))
+                            .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer sync-token"))
+                            .andExpect(jsonPath("$.ref").value("master"))
+                            .andExpect(jsonPath("$.inputs.target_repo").value("acme/api"))
+                            .andExpect(jsonPath("$.return_run_details").value(true))
+                            .andRespond(
+                                withSuccess(
+                                    """{"workflow_run_id": 77, "run_url": "https://api.github.com/x", "html_url": "https://github.com/run/77"}""",
+                                    MediaType.APPLICATION_JSON,
+                                ),
+                            )
+
+                        val result =
+                            githubApiClient.dispatchWorkflow(
+                                "sync-token",
+                                "themoment-team",
+                                "datagsm-server",
+                                "sync.yaml",
+                                "master",
+                                mapOf("target_repo" to "acme/api"),
+                            )
+
+                        result?.workflowRunId shouldBe 77L
+                        result?.htmlUrl shouldBe "https://github.com/run/77"
+                    }
+                }
+                context("GitHub이 실행 정보 없이 응답하면") {
+                    it("실패로 보지 않고 null을 반환해야 한다") {
+                        server
+                            .expect(
+                                requestTo(
+                                    "https://api.github.com/repos/themoment-team/datagsm-server/actions/workflows/sync.yaml/dispatches",
+                                ),
+                            ).andRespond(withStatus(HttpStatus.NO_CONTENT))
+
+                        val result =
+                            githubApiClient.dispatchWorkflow(
+                                "sync-token",
+                                "themoment-team",
+                                "datagsm-server",
+                                "sync.yaml",
+                                "master",
+                                emptyMap(),
+                            )
+
+                        result shouldBe null
+                    }
+                }
+
+                context("지금 동기화 토큰이 거부되면") {
+                    it("다른 GitHub 장애와 구분되도록 서비스를 사용할 수 없다는 오류를 던져야 한다") {
+                        server
+                            .expect(
+                                requestTo(
+                                    "https://api.github.com/repos/themoment-team/datagsm-server/actions/workflows/sync.yaml/dispatches",
+                                ),
+                            ).andRespond(withStatus(HttpStatus.UNAUTHORIZED))
+
+                        val exception =
+                            shouldThrow<ExpectedException> {
+                                githubApiClient.dispatchWorkflow(
+                                    "sync-token",
+                                    "themoment-team",
+                                    "datagsm-server",
+                                    "sync.yaml",
+                                    "master",
+                                    emptyMap(),
+                                )
+                            }
+
+                        exception.statusCode shouldBe HttpStatus.SERVICE_UNAVAILABLE
+                    }
+                }
+
+                context("GitHub에 장애가 있으면") {
+                    it("GitHub 요청 실패 오류를 던져야 한다") {
+                        server
+                            .expect(
+                                requestTo(
+                                    "https://api.github.com/repos/themoment-team/datagsm-server/actions/workflows/sync.yaml/dispatches",
+                                ),
+                            ).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR))
+
+                        val exception =
+                            shouldThrow<ExpectedException> {
+                                githubApiClient.dispatchWorkflow(
+                                    "sync-token",
+                                    "themoment-team",
+                                    "datagsm-server",
+                                    "sync.yaml",
+                                    "master",
+                                    emptyMap(),
+                                )
+                            }
+
+                        exception.statusCode shouldBe HttpStatus.BAD_GATEWAY
+                    }
+                }
+            }
+
+            describe("hasOpenPullRequest 메서드는") {
+                context("브랜치에서 보낸 열린 PR이 있으면") {
+                    it("레포 소유자와 브랜치 이름으로 찾아 true를 반환해야 한다") {
+                        server
+                            .expect(
+                                requestTo(
+                                    "https://api.github.com/repos/acme/api/pulls?state=open&head=acme%3Aharness-sync%2Fmain&per_page=1",
+                                ),
+                            ).andRespond(
+                                withSuccess(
+                                    """
+                                    [{"number": 3, "title": "sync", "state": "open", "html_url": "https://github.com/acme/api/pull/3",
+                                      "head": {"ref": "harness-sync/main"}, "base": {"ref": "main"},
+                                      "created_at": "2026-12-08T01:02:03Z", "updated_at": "2026-12-08T01:02:03Z", "merged_at": null}]
+                                    """.trimIndent(),
+                                    MediaType.APPLICATION_JSON,
+                                ),
+                            )
+
+                        githubApiClient.hasOpenPullRequest("ghs_abc", "acme", "api", "harness-sync/main") shouldBe true
+                    }
+                }
+            }
+
+            describe("listDispatchedWorkflowRuns 메서드는") {
+                context("실행 기록이 있으면") {
+                    it("workflow_dispatch 실행만 요청하고 실행 목록을 반환해야 한다") {
+                        server
+                            .expect(
+                                requestTo(
+                                    "https://api.github.com/repos/themoment-team/datagsm-server/actions/workflows/sync.yaml/runs" +
+                                        "?event=workflow_dispatch&per_page=100",
+                                ),
+                            ).andRespond(
+                                withSuccess(
+                                    """
+                                    {"total_count": 1, "workflow_runs": [{
+                                      "id": 77, "display_title": "Sync AI Harness files · acme/api", "status": "completed",
+                                      "conclusion": "success", "html_url": "https://github.com/run/77", "created_at": "2026-12-08T01:02:03Z"
+                                    }]}
+                                    """.trimIndent(),
+                                    MediaType.APPLICATION_JSON,
+                                ),
+                            )
+
+                        val result =
+                            githubApiClient.listDispatchedWorkflowRuns(
+                                "sync-token",
+                                "themoment-team",
+                                "datagsm-server",
+                                "sync.yaml",
+                            )
+
+                        result.single().displayTitle shouldBe "Sync AI Harness files · acme/api"
+                        result.single().conclusion shouldBe "success"
+                        result.single().createdAt shouldBe Instant.parse("2026-12-08T01:02:03Z")
+                    }
+                }
+            }
         }
     })
