@@ -133,7 +133,8 @@ def main() -> None:
             f"| 건너뜀 | 동기화 비활성화 {stats.get('skipped_disabled', 0)} · "
             f"열린 PR {stats.get('skipped_open_pr', 0)} · "
             f"대상 파일 없음 {stats.get('skipped_no_files', 0)} · "
-            f"설정 조회 실패 {stats.get('skipped_config_error', 0)} |"
+            f"설정 오류 {stats.get('skipped_config_error', 0)} · "
+            f"미등록 {stats.get('skipped_unregistered', 0)} |"
         )
     fail_cell = f"**{len(failures)}**" if failures else "0"
     lines.append(
@@ -159,6 +160,19 @@ def main() -> None:
                 lines.append("")
                 lines.append("</details>")
                 lines.append("")
+
+    unregistered = (stats or {}).get("skipped_unregistered", 0)
+    if unregistered:
+        lines.append("## 🚫 DataGSM 미등록 설치")
+        lines.append("")
+        # 공개 레포의 실행 요약이라 외부 설치 레포 이름은 싣지 않는다
+        lines.append(
+            f"App이 설치되었지만 DataGSM 프로젝트에 등록되지 않아 동기화하지 않은 레포가 {unregistered}개 있습니다. "
+            "설치 계정은 App JWT로 `GET /app/installations`를 조회해 확인하세요. "
+            "우리 팀 레포라면 프로젝트에 등록하거나 `HARNESS_ALLOWED_OWNERS`에 소유자를 추가하고, "
+            "외부 설치라면 App 설치를 정지하거나 제거하세요."
+        )
+        lines.append("")
 
     if failures:
         lines.append("## ❌ 실패한 레포")
@@ -201,7 +215,7 @@ def main() -> None:
     config_errors = stats.get("skipped_config_error", 0) if stats else 0
     if config_errors:
         lines.append(
-            f"⚠️ `.harness/sync.yml` 조회 실패로 {config_errors}개 레포가 이번 회차에서 건너뛰었습니다. "
+            f"⚠️ `.harness/sync.yml` 조회·형식 오류로 {config_errors}개 레포가 이번 회차에서 건너뛰었습니다. "
             "원인은 prepare 잡의 annotation에서 확인하세요. 다음 실행에서 다시 시도합니다."
         )
         lines.append("")

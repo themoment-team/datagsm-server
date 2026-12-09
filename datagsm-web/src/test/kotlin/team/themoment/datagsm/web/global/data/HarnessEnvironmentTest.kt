@@ -29,6 +29,17 @@ class HarnessEnvironmentTest :
                     }
                 }
 
+                context("동기화 대상 목록 토큰이 설정되어 있으면") {
+                    it("토큰 값을 가려야 한다") {
+                        val environment = HarnessEnvironment(syncTargets = HarnessEnvironment.SyncTargets(token = "sync-secret"))
+
+                        val result = environment.toString()
+
+                        result shouldContain "SyncTargets(token=[MASKED])"
+                        result shouldNotContain "sync-secret"
+                    }
+                }
+
                 context("지금 동기화 토큰이 설정되어 있으면") {
                     it("토큰을 가리고 워크플로 이름만 보여야 한다") {
                         val environment = HarnessEnvironment(sync = HarnessEnvironment.Sync(token = "github_pat_secret"))

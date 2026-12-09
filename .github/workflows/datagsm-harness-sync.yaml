@@ -38,6 +38,10 @@ jobs:
           APP_PRIVATE_KEY: ${{ secrets.HARNESS_APP_PRIVATE_KEY }}
           SOURCE_PREFIX: harness/
           TARGET_REPO: ${{ inputs.target_repo }}
+          # DataGSM 프로젝트에 등록된 레포와 허용 소유자의 레포만 동기화한다
+          SYNC_TARGETS_URL: ${{ vars.HARNESS_SYNC_TARGETS_URL }}
+          SYNC_TARGETS_TOKEN: ${{ secrets.HARNESS_SYNC_TARGETS_TOKEN }}
+          ALLOWED_OWNERS: ${{ vars.HARNESS_ALLOWED_OWNERS }}
         run: |
           matrix=$(python3 harness/scripts/list-installed-repos.py)
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"

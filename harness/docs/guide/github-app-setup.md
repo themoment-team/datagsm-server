@@ -6,7 +6,9 @@ order: 20
 
 # GitHub App 설정
 
-GitHub App을 대상 레포에 설치하면 하네스가 설치 범위 안의 `.harness/sync.yml`을 읽고 동기화 PR을 만들 수 있습니다. App을 새로 설치한 레포는 다음 동기화 실행부터 자동으로 대상에 포함됩니다.
+GitHub App을 대상 레포에 설치하면 하네스가 설치 범위 안의 `.harness/sync.yml`을 읽고 동기화 PR을 만들 수 있습니다. 동기화 대상은 **DataGSM 프로젝트에 등록된 레포**와 **허용 소유자의 레포**뿐입니다. 둘 다 아닌 설치는 sync.yml도 읽지 않고 건너뛰며, 실행 요약(Job Summary)의 "DataGSM 미등록 설치"에 개수만 표시됩니다. 이 레포는 공개 레포라 외부 설치의 레포 이름은 실행 요약과 로그에 남기지 않고, prepare 로그에 설치 ID만 남깁니다.
+
+App은 공개 App이라 누구나 설치할 수 있습니다. 미등록 설치가 우리 팀 레포라면 프로젝트에 등록하거나 허용 소유자에 추가하고, 설치 계정은 App JWT로 `GET /app/installations`를 호출해 확인합니다. 외부 설치라면 App JWT로 `PUT /app/installations/{installation_id}/suspended`를 호출해 정지하거나 `DELETE /app/installations/{installation_id}`로 제거합니다. 엔진은 미등록 설치를 자동으로 정지하지 않습니다. App을 먼저 설치하고 프로젝트 승인을 나중에 받는 정상 사용자까지 막지 않기 위해서입니다.
 
 같은 App을 두 곳에서 씁니다.
 
@@ -31,10 +33,24 @@ GitHub App을 대상 레포에 설치하면 하네스가 설치 범위 안의 `.
 |--------|----|
 | `HARNESS_APP_ID` | GitHub App ID |
 | `HARNESS_APP_PRIVATE_KEY` | App private key(`.pem`) 전체 내용 |
+| `HARNESS_SYNC_TARGETS_TOKEN` | DataGSM 웹의 동기화 대상 목록 API(`/v1/harness/sync-targets`) 인증 토큰. 서버의 `harness.sync-targets.token`과 같은 값 |
+
+동기화 대상을 정하는 값은 Actions variable로 둡니다.
+
+| Variable | 값 |
+|----------|----|
+| `HARNESS_SYNC_TARGETS_URL` | prod DataGSM 웹의 `https` 주소 + `/v1/harness/sync-targets`. 토큰이 다른 곳으로 새지 않게 `https`가 아니거나 리다이렉트되면 실패합니다. stage는 DB가 달라 실제 등록 레포와 어긋나므로 쓰지 않습니다 |
+| `HARNESS_ALLOWED_OWNERS` | 프로젝트 등록 없이 동기화할 소유자, 쉼표 구분 (선택, 비우면 `themoment-team`) |
+
+목록 API를 호출하지 못하면 prepare 단계가 실패하고 그 회차의 동기화를 건너뜁니다. 빈 목록으로 진행해 모든 레포를 건너뛰는 일을 막기 위해서입니다.
 
 ```bash
 gh secret set HARNESS_APP_ID --repo themoment-team/datagsm-server --body "<App ID>"
 gh secret set HARNESS_APP_PRIVATE_KEY --repo themoment-team/datagsm-server < <private-key>.pem
+# 같은 토큰을 아래 서버 설정의 harness.sync-targets.token에도 넣으므로 한 번 만들어 두 곳에 씁니다
+SYNC_TARGETS_TOKEN=$(openssl rand -hex 32)
+gh secret set HARNESS_SYNC_TARGETS_TOKEN --repo themoment-team/datagsm-server --body "$SYNC_TARGETS_TOKEN"
+gh variable set HARNESS_SYNC_TARGETS_URL --repo themoment-team/datagsm-server --body "https://<prod web 주소>/v1/harness/sync-targets"
 ```
 
 ## 서버 설정
@@ -49,10 +65,12 @@ harness:
       -----BEGIN RSA PRIVATE KEY-----
       ...
       -----END RSA PRIVATE KEY-----
+  sync-targets:
+    token: "<HARNESS_SYNC_TARGETS_TOKEN과 같은 값>"
 ```
 
 - private key는 GitHub이 내려주는 PKCS#1(`BEGIN RSA PRIVATE KEY`)과 PKCS#8(`BEGIN PRIVATE KEY`) 형식을 모두 읽습니다. 한 줄로 넣을 때는 줄바꿈을 `\n`으로 적어도 됩니다.
-- 설정이 없으면 서버는 정상으로 뜨고, 하네스 API만 503을 돌려줍니다.
+- 설정이 없으면 서버는 정상으로 뜨고, 하네스 API만 503을 돌려줍니다. `harness.sync-targets.token`이 없으면 동기화 대상 목록 API도 503을 돌려주므로 동기화 워크플로가 실패합니다.
 - 원본 위치는 기본값(`themoment-team/datagsm-server`의 `master`, `harness/sync-manifest.yml`)을 쓰며, 바꿔야 할 때만 `harness.source.repository`, `harness.source.ref`, `harness.source.manifest-path`를 지정합니다.
 
 ### 지금 동기화 토큰

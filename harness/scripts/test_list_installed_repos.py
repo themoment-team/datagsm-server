@@ -1,9 +1,15 @@
+import http.server
 import importlib.util
+import io
 import json
+import os
 import pathlib
+import tempfile
+import threading
 import sys
 import types
 import unittest
+import unittest.mock
 from unittest.mock import patch
 
 
@@ -69,6 +75,12 @@ class GetRepoHarnessConfigTest(unittest.TestCase):
         with patch.object(MODULE.yaml, "safe_load", return_value=None):
             self.assertEqual(self.call_config(self.result(stdout=json.dumps(payload))), {})
 
+    def test_null_values_are_dropped_to_use_defaults(self):
+        payload = {"content": ""}
+        loaded = {"enabled": None, "exclude": None, "base_branch": None, "groups": ["claude"]}
+        with patch.object(MODULE.yaml, "safe_load", return_value=loaded):
+            self.assertEqual(self.call_config(self.result(stdout=json.dumps(payload))), {"groups": ["claude"]})
+
     def test_non_dict_config_raises_error(self):
         payload = {"content": "W10="}
         with patch.object(MODULE.yaml, "safe_load", return_value=[]):
@@ -103,6 +115,12 @@ class ResolveFilesTest(unittest.TestCase):
 
     def test_legacy_exclude_include(self):
         self.assertEqual(self.resolve({"groups": ["core"], "exclude": ["a"], "include": ["b"]}), [("b/", "b/")])
+
+    def test_null_groups_and_overrides_fall_back_to_defaults(self):
+        self.assertEqual(self.resolve({"groups": None, "overrides": None}), [("a/", "a/")])
+
+    def test_empty_groups_selects_nothing(self):
+        self.assertEqual(self.resolve({"groups": []}), [])
 
     def test_settings_source_switches_with_hook_selection(self):
         without_hook = self.resolve({"groups": [], "overrides": {"claude/settings": True}})
@@ -223,3 +241,139 @@ class SelectTargetRepositoriesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SyncTargetsTest(unittest.TestCase):
+    def response(self, body):
+        resp = types.SimpleNamespace(read=lambda: json.dumps(body).encode())
+        context = unittest.mock.MagicMock()
+        context.__enter__.return_value = resp
+        return context
+
+    def fetch(self, body=None, side_effect=None):
+        with patch.object(MODULE._SYNC_TARGETS_OPENER, "open", return_value=self.response(body), side_effect=side_effect) as urlopen:
+            result = MODULE.fetch_sync_targets("https://example.test/v1/harness/sync-targets", "token")
+        return result, urlopen
+
+    def test_returns_lowercased_repositories_and_sends_token_header(self):
+        result, urlopen = self.fetch({"data": {"totalElements": 1, "repositories": ["Acme/API"]}})
+        self.assertEqual(result, {"acme/api"})
+        self.assertEqual(urlopen.call_args.args[0].get_header("X-harness-sync-token"), "token")
+
+    def test_http_error_raises(self):
+        error = MODULE.urllib.error.HTTPError("url", 401, "Unauthorized", {}, None)
+        self.addCleanup(error.close)
+        with self.assertRaisesRegex(MODULE.SyncTargetsError, "HTTP 401"):
+            self.fetch(side_effect=error)
+
+    def test_non_https_url_is_rejected_before_sending_token(self):
+        with patch.object(MODULE._SYNC_TARGETS_OPENER, "open") as urlopen:
+            with self.assertRaisesRegex(MODULE.SyncTargetsError, "https"):
+                MODULE.fetch_sync_targets("http://example.test/v1/harness/sync-targets", "token")
+        urlopen.assert_not_called()
+
+    def test_redirect_is_not_followed(self):
+        class Redirect(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(302)
+                self.send_header("Location", "http://127.0.0.1:1/leak")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Redirect)
+        threading.Thread(target=server.handle_request, daemon=True).start()
+        self.addCleanup(server.server_close)
+        with self.assertRaises(MODULE.urllib.error.HTTPError) as caught:
+            MODULE._SYNC_TARGETS_OPENER.open(f"http://127.0.0.1:{server.server_port}/", timeout=5)
+        self.addCleanup(caught.exception.close)
+        self.assertEqual(caught.exception.code, 302)
+
+    def test_malformed_response_raises(self):
+        for body in ({"data": None}, {"data": {"repositories": "acme/api"}}, [], {"data": {"repositories": [1]}}):
+            with self.subTest(body=body), self.assertRaises(MODULE.SyncTargetsError):
+                self.fetch(body)
+
+
+class AllowlistTest(unittest.TestCase):
+    def test_default_owner_is_themoment_team(self):
+        self.assertEqual(MODULE.parse_allowed_owners(None), {"themoment-team"})
+        self.assertEqual(MODULE.parse_allowed_owners(""), {"themoment-team"})
+
+    def test_parses_comma_separated_owners(self):
+        self.assertEqual(MODULE.parse_allowed_owners(" Themoment-Team, club ,"), {"themoment-team", "club"})
+
+    def test_allows_registered_repository_or_allowed_owner_case_insensitively(self):
+        owners = {"themoment-team"}
+        registered = {"student/app"}
+        self.assertTrue(MODULE.is_allowed("TheMoment-Team/anything", owners, registered))
+        self.assertTrue(MODULE.is_allowed("Student/App", owners, registered))
+        self.assertFalse(MODULE.is_allowed("student/other", owners, registered))
+        self.assertFalse(MODULE.is_allowed("outsider/app", owners, registered))
+
+
+class MainFlowTest(unittest.TestCase):
+    """prepare 단계의 실제 순서를 GitHub 호출만 바꿔 끼워 확인한다."""
+
+    manifest = {"items": [{"id": "a", "src": "a/", "dest": "a/", "groups": ["core"]}], "defaults": ["core"]}
+    repositories = {
+        "token-1": [
+            {"full_name": "themoment-team/server", "default_branch": "main"},
+            {"full_name": "Student/App", "default_branch": "main"},
+            {"full_name": "student/broken", "default_branch": "main"},
+        ],
+        "token-2": [{"full_name": "outsider/repo", "default_branch": "main"}],
+    }
+    configs = {
+        "themoment-team/server": None,
+        "Student/App": {"groups": ["core"]},
+        # 타입이 틀린 exclude는 로그용 overrides 계산에서 정수를 순회한다
+        "student/broken": {"exclude": 1},
+    }
+
+    def read_config(self, full_name, token):
+        if full_name == "outsider/repo":
+            raise AssertionError("미등록 레포의 sync.yml을 읽으면 안 된다")
+        return self.configs[full_name]
+
+    def run_main(self):
+        output = tempfile.NamedTemporaryFile("r", delete=False)
+        self.addCleanup(os.unlink, output.name)
+        output.close()
+        env = {
+            "APP_ID": "1",
+            "APP_PRIVATE_KEY": "key",
+            "SYNC_TARGETS_URL": "https://example.test/v1/harness/sync-targets",
+            "SYNC_TARGETS_TOKEN": "token",
+            "GITHUB_OUTPUT": output.name,
+        }
+        stdout = io.StringIO()
+        with (
+            patch.dict(os.environ, env, clear=False),
+            patch.object(MODULE, "load_manifest", return_value=self.manifest),
+            patch.object(MODULE, "fetch_sync_targets", return_value={"student/app", "student/broken"}),
+            patch.object(MODULE, "generate_jwt", return_value="jwt") as generate_jwt,
+            patch.object(MODULE, "app_api", return_value=[{"id": 1}, {"id": 2}]),
+            patch.object(MODULE, "get_installation_token", side_effect=lambda inst_id, jwt: f"token-{inst_id}"),
+            patch.object(MODULE, "gh_api", side_effect=lambda endpoint, token: {"repositories": self.repositories[token]}),
+            patch.object(MODULE, "get_repo_harness_config", side_effect=self.read_config),
+            patch.object(MODULE, "has_open_sync_pr", return_value=False),
+            patch("sys.stdout", stdout),
+            patch("sys.stderr", io.StringIO()),
+        ):
+            os.environ.pop("TARGET_REPO", None)
+            MODULE.main()
+        with open(output.name) as f:
+            stats = json.loads(f.read().removeprefix("stats="))
+        return json.loads(stdout.getvalue()), stats, generate_jwt
+
+    def test_syncs_only_allowed_repositories_and_skips_bad_config(self):
+        matrix, stats, generate_jwt = self.run_main()
+
+        self.assertEqual([entry["repo"] for entry in matrix], ["themoment-team/server", "Student/App"])
+        self.assertEqual(stats["skipped_unregistered"], 1)
+        self.assertNotIn("outsider/repo", json.dumps(stats))
+        self.assertEqual(stats["skipped_config_error"], 1)
+        # 설치 목록 조회 1번 + 설치마다 1번
+        self.assertEqual(generate_jwt.call_count, 3)

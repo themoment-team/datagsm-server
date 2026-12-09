@@ -83,6 +83,8 @@ harness:
   github-app:
     id: ${HARNESS_APP_ID:}
     private-key: ${HARNESS_APP_PRIVATE_KEY:}
+  sync-targets:
+    token: ${HARNESS_SYNC_TARGETS_TOKEN:}
 server-status:
   health-check:
     timeout: 3s
