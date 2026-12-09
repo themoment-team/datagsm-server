@@ -27,6 +27,10 @@ sealed class OAuthException(
         description: String = "지원하지 않는 grant_type입니다.",
     ) : OAuthException("unsupported_grant_type", description, HttpStatus.BAD_REQUEST)
 
+    class UnsupportedResponseType(
+        description: String = "지원하지 않는 response_type입니다.",
+    ) : OAuthException("unsupported_response_type", description, HttpStatus.BAD_REQUEST)
+
     class InvalidScope(
         description: String,
     ) : OAuthException("invalid_scope", description, HttpStatus.BAD_REQUEST)

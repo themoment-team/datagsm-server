@@ -25,4 +25,11 @@ data class HarnessRepositoryDetailResDto(
     val openConfigPullRequest: HarnessPullRequestResDto?,
     @field:Schema(description = "최근 동기화 PR 목록 (최대 10개, 최신순)")
     val recentSyncPullRequests: List<HarnessPullRequestResDto>,
+    @field:Schema(
+        description =
+            "이 레포만 대상으로 요청한 가장 최근 동기화(\"지금 동기화\" 등). " +
+                "전체 레포의 최근 요청 100건 안에 없거나 실행 기록을 읽지 못했으면 null",
+        nullable = true,
+    )
+    val latestSyncRun: HarnessSyncRunResDto?,
 )

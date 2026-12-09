@@ -23,11 +23,13 @@ class ApplyProjectDeletionServiceImpl(
 ) : ApplyProjectDeletionService {
     @Transactional
     override fun execute(projectId: Long): ProjectDeletionRequestResDto {
+        // Acquire the project lock before a consistent read establishes the MySQL snapshot.
+        val project = projectJpaRepository.findByIdForUpdate(projectId)
         val student = currentUserProvider.getCurrentStudent()
         val studentId = requireNotNull(student.id)
-        val project =
-            projectJpaRepository.findByIdForUpdate(projectId)
-                ?: throw ExpectedException("프로젝트를 찾을 수 없습니다.", HttpStatus.NOT_FOUND)
+        if (project == null) {
+            throw ExpectedException("프로젝트를 찾을 수 없습니다.", HttpStatus.NOT_FOUND)
+        }
 
         if (project.deletionRequestHolderId != studentId) {
             throw ExpectedException("해당 프로젝트의 삭제를 신청할 권한이 없습니다.", HttpStatus.FORBIDDEN)

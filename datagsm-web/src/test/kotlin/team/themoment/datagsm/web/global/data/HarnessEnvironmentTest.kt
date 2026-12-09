@@ -28,6 +28,17 @@ class HarnessEnvironmentTest :
                         result shouldNotContain "BEGIN RSA"
                     }
                 }
+
+                context("지금 동기화 토큰이 설정되어 있으면") {
+                    it("토큰을 가리고 워크플로 이름만 보여야 한다") {
+                        val environment = HarnessEnvironment(sync = HarnessEnvironment.Sync(token = "github_pat_secret"))
+
+                        val result = environment.toString()
+
+                        result shouldContain "workflow=datagsm-harness-sync.yaml"
+                        result shouldNotContain "github_pat_secret"
+                    }
+                }
             }
         }
     })

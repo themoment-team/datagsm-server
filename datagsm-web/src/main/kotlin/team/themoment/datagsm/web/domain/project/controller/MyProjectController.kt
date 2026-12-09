@@ -106,14 +106,13 @@ class MyProjectController(
     )
     @ApiResponses(
         value = [
-            ApiResponse(responseCode = "201", description = "삭제 신청 성공"),
+            ApiResponse(responseCode = "200", description = "삭제 신청 성공"),
             ApiResponse(responseCode = "403", description = "해당 프로젝트의 삭제를 신청할 권한 없음", content = [Content()]),
             ApiResponse(responseCode = "404", description = "프로젝트를 찾을 수 없음", content = [Content()]),
             ApiResponse(responseCode = "409", description = "대기 중인 삭제 신청이 이미 존재함", content = [Content()]),
         ],
     )
     @PostMapping("/{projectId}/deletion-requests")
-    @ResponseStatus(HttpStatus.CREATED)
     fun applyProjectDeletion(
         @Parameter(description = "프로젝트 ID") @PathVariable projectId: Long,
     ): ProjectDeletionRequestResDto = applyProjectDeletionService.execute(projectId)
