@@ -180,7 +180,7 @@ class HarnessController(
             ApiResponse(
                 responseCode = "409",
                 description =
-                    "동기화가 꺼져 있거나, 열린 동기화 PR이 있거나, 이 레포의 동기화가 이미 진행 중임. " +
+                    "동기화가 꺼져 있거나, 동기화할 항목이 없거나, 열린 동기화 PR이 있거나, 이 레포의 동기화가 이미 진행 중임. " +
                         "거의 동시에 들어온 두 요청은 둘 다 실행될 수 있음",
                 content = [Content()],
             ),

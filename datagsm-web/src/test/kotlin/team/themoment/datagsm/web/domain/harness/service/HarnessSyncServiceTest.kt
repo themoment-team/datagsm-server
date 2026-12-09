@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus
 import team.themoment.datagsm.common.domain.harness.constant.HarnessSyncRunState
 import team.themoment.datagsm.web.domain.harness.dto.internal.GithubRepositoryRef
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessManifest
+import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessManifestItem
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessRepositoryContext
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessSyncConfig
 import team.themoment.datagsm.web.domain.harness.service.impl.RequestHarnessSyncServiceImpl
@@ -38,7 +39,14 @@ class HarnessSyncServiceTest :
                 repository = repository,
                 installationToken = "ghs_token",
                 defaultBranch = "main",
-                manifest = HarnessManifest(items = emptyList(), defaults = emptyList()),
+                manifest =
+                    HarnessManifest(
+                        items =
+                            listOf(
+                                HarnessManifestItem(id = "rules", src = "rules/", dest = "rules/", groups = listOf("core"), domain = null),
+                            ),
+                        defaults = listOf("core"),
+                    ),
                 configSource = null,
                 config = config,
             )
@@ -205,6 +213,17 @@ class HarnessSyncServiceTest :
                 context("동기화가 꺼져 있으면") {
                     it("충돌 오류를 던지고 실행하지 않아야 한다") {
                         every { mockAccessor.loadContext("acme", "api") } returns context(HarnessSyncConfig(enabled = false))
+
+                        val exception = shouldThrow<ExpectedException> { service.execute("acme", "api") }
+
+                        exception.statusCode shouldBe HttpStatus.CONFLICT
+                        verify(exactly = 0) { mockGithubApiClient.dispatchWorkflow(any(), any(), any(), any(), any(), any()) }
+                    }
+                }
+
+                context("동기화할 항목을 모두 해제했으면") {
+                    it("엔진이 건너뛰므로 충돌 오류를 던지고 실행하지 않아야 한다") {
+                        every { mockAccessor.loadContext("acme", "api") } returns context(HarnessSyncConfig(groups = emptyList()))
 
                         val exception = shouldThrow<ExpectedException> { service.execute("acme", "api") }
 
