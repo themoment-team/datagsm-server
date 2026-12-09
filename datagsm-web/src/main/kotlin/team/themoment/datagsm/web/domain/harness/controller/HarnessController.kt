@@ -44,7 +44,9 @@ class HarnessController(
 ) {
     @Operation(
         summary = "내 프로젝트 레포지토리 목록 조회",
-        description = "내가 신청했거나 참여한 프로젝트에 등록된 GitHub 레포지토리와 AI 하네스 설치 여부를 조회합니다. github.com/<owner>/<repo> 형식의 주소만 포함합니다.",
+        description =
+            "내가 신청했거나 참여한 프로젝트에 등록된 레포지토리와 AI 하네스 설치·동기화 활성화 여부를 조회합니다. " +
+                "github.com/<owner>/<repo> 형식이 아닌 http(s) 주소(GitLab 등)도 supported=false로 목록 뒤쪽에 포함합니다.",
     )
     @ApiResponses(
         value = [

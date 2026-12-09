@@ -5,10 +5,13 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import org.springframework.http.HttpStatus
 import team.themoment.datagsm.common.domain.harness.dto.response.HarnessProjectResDto
 import team.themoment.datagsm.web.domain.harness.dto.internal.GithubRepositoryRef
+import team.themoment.datagsm.web.domain.harness.dto.internal.MyHarnessRepositories
 import team.themoment.datagsm.web.domain.harness.dto.internal.MyHarnessRepository
+import team.themoment.datagsm.web.domain.harness.dto.internal.MyUnsupportedRepository
 import team.themoment.datagsm.web.domain.harness.service.impl.QueryHarnessInstallUrlServiceImpl
 import team.themoment.datagsm.web.domain.harness.service.impl.QueryHarnessRepositoryServiceImpl
 import team.themoment.datagsm.web.domain.harness.support.HarnessGithubAccessor
@@ -35,21 +38,38 @@ class HarnessRepositoryQueryServiceTest :
 
         describe("QueryHarnessRepositoryService 클래스의") {
             describe("execute 메서드는") {
-                context("내 프로젝트 레포 중 일부에만 App이 설치되어 있으면") {
-                    it("레포마다 설치 여부를 함께 반환해야 한다") {
+                context("설치된 레포, 설치 전 레포, 지원하지 않는 주소가 섞여 있으면") {
+                    it("레포마다 지원·설치·동기화 활성화 여부를 함께 반환해야 한다") {
                         val projects = listOf(HarnessProjectResDto(1L, "DataGSM"))
+                        val app = GithubRepositoryRef("acme", "app")
                         every { mockResolver.findMyRepositories() } returns
-                            listOf(MyHarnessRepository(api, projects), MyHarnessRepository(web, projects))
+                            MyHarnessRepositories(
+                                github =
+                                    listOf(
+                                        MyHarnessRepository(api, projects),
+                                        MyHarnessRepository(app, projects),
+                                        MyHarnessRepository(web, projects),
+                                    ),
+                                unsupported = listOf(MyUnsupportedRepository("https://gitlab.com/acme/api", projects)),
+                            )
                         every { mockAccessor.findInstallationId(api) } returns 42L
+                        every { mockAccessor.findInstallationId(app) } returns 43L
                         every { mockAccessor.findInstallationId(web) } returns null
+                        every { mockAccessor.findSyncEnabled(api, 42L) } returns true
+                        every { mockAccessor.findSyncEnabled(app, 43L) } returns false
                         val service = QueryHarnessRepositoryServiceImpl(mockResolver, mockAccessor)
 
                         val result = service.execute()
 
-                        result.totalElements shouldBe 2
-                        result.repositories.map { it.installed } shouldContainExactly listOf(true, false)
+                        result.totalElements shouldBe 4
+                        result.repositories.map { it.supported } shouldContainExactly listOf(true, true, true, false)
+                        result.repositories.map { it.installed } shouldContainExactly listOf(true, true, false, false)
+                        result.repositories.map { it.enabled } shouldContainExactly listOf(true, false, null, null)
                         result.repositories[0].url shouldBe "https://github.com/acme/api"
                         result.repositories[0].projects shouldBe projects
+                        result.repositories[3].url shouldBe "https://gitlab.com/acme/api"
+                        result.repositories[3].fullName shouldBe null
+                        verify(exactly = 0) { mockAccessor.findSyncEnabled(web, any()) }
                     }
                 }
             }

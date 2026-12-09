@@ -150,6 +150,18 @@ class GithubApiClientTest :
                     }
                 }
 
+                context("ref가 null이면") {
+                    it("ref 없이 요청해 기본 브랜치에서 읽어야 한다") {
+                        server
+                            .expect(requestTo("https://api.github.com/repos/acme/api/contents/.harness/sync.yml"))
+                            .andRespond(withSuccess("enabled: false\n", MediaType.TEXT_PLAIN))
+
+                        val result = githubApiClient.findFileContent("ghs_abc", "acme", "api", ".harness/sync.yml", ref = null)
+
+                        result shouldBe "enabled: false\n"
+                    }
+                }
+
                 context("파일이 없으면") {
                     it("null을 반환해야 한다") {
                         server
