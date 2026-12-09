@@ -281,13 +281,14 @@ jobs:
             exit 1
           fi
 
-  # 정기 실행은 매일 돌므로 실패했을 때만 알린다. push와 수동 실행은 결과와 관계없이 알린다
+  # 정기 실행은 매일 돌고, 레포 하나만 대상으로 한 실행은 "지금 동기화"로 자주 생기므로 실패했을 때만 알린다.
+  # push와 전체 대상 수동 실행은 결과와 관계없이 알린다
   notify:
     runs-on: ubuntu-latest
     needs: [prepare, sync, report]
     if: >-
       always() && (
-        github.event_name != 'schedule' ||
+        (github.event_name != 'schedule' && !inputs.target_repo) ||
         needs.prepare.result != 'success' ||
         needs.report.result == 'failure' ||
         (needs.sync.result != 'success' && needs.sync.result != 'skipped')
@@ -321,3 +322,4 @@ jobs:
             **대상 레포:** ${{ inputs.target_repo || '전체 설치 레포' }}
             **Prepare:** ${{ needs.prepare.result }}
             **Sync:** ${{ needs.sync.result }}
+            **동기화 결과:** ${{ needs.report.result }}
