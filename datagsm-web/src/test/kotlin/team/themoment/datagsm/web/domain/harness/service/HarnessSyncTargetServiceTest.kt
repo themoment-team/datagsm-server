@@ -26,7 +26,7 @@ class HarnessSyncTargetServiceTest :
 
         fun service(configuredToken: String = token) =
             QueryHarnessSyncTargetServiceImpl(
-                HarnessEnvironment(sync = HarnessEnvironment.Sync(token = configuredToken)),
+                HarnessEnvironment(syncTargets = HarnessEnvironment.SyncTargets(token = configuredToken)),
                 mockProjectJpaRepository,
             )
 

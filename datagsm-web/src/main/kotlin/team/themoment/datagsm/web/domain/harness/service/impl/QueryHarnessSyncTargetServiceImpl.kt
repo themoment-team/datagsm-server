@@ -33,9 +33,9 @@ class QueryHarnessSyncTargetServiceImpl(
     }
 
     private fun verifyToken(token: String?) {
-        val expected = harnessEnvironment.sync.token
+        val expected = harnessEnvironment.syncTargets.token
         if (expected.isBlank()) {
-            logger().error("Rejected harness sync target request because sync token is not configured")
+            logger().error("Rejected harness sync target request because sync targets token is not configured")
             throw ExpectedException("AI 하네스 동기화 토큰이 설정되지 않았습니다.", HttpStatus.SERVICE_UNAVAILABLE)
         }
         val matches =

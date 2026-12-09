@@ -31,11 +31,11 @@ class HarnessEnvironmentTest :
 
                 context("동기화 토큰이 설정되어 있으면") {
                     it("토큰 값을 가려야 한다") {
-                        val environment = HarnessEnvironment(sync = HarnessEnvironment.Sync(token = "sync-secret"))
+                        val environment = HarnessEnvironment(syncTargets = HarnessEnvironment.SyncTargets(token = "sync-secret"))
 
                         val result = environment.toString()
 
-                        result shouldContain "Sync(token=[MASKED])"
+                        result shouldContain "SyncTargets(token=[MASKED])"
                         result shouldNotContain "sync-secret"
                     }
                 }

@@ -33,7 +33,7 @@ App은 공개 App이라 누구나 설치할 수 있습니다. 미등록 설치�
 |--------|----|
 | `HARNESS_APP_ID` | GitHub App ID |
 | `HARNESS_APP_PRIVATE_KEY` | App private key(`.pem`) 전체 내용 |
-| `HARNESS_SYNC_TOKEN` | DataGSM 웹의 동기화 대상 목록 API(`/v1/harness/sync-targets`) 인증 토큰. 서버의 `harness.sync.token`과 같은 값 |
+| `HARNESS_SYNC_TARGETS_TOKEN` | DataGSM 웹의 동기화 대상 목록 API(`/v1/harness/sync-targets`) 인증 토큰. 서버의 `harness.sync-targets.token`과 같은 값 |
 
 동기화 대상을 정하는 값은 Actions variable로 둡니다.
 
@@ -47,9 +47,9 @@ App은 공개 App이라 누구나 설치할 수 있습니다. 미등록 설치�
 ```bash
 gh secret set HARNESS_APP_ID --repo themoment-team/datagsm-server --body "<App ID>"
 gh secret set HARNESS_APP_PRIVATE_KEY --repo themoment-team/datagsm-server < <private-key>.pem
-# 같은 토큰을 아래 서버 설정의 harness.sync.token에도 넣으므로 한 번 만들어 두 곳에 씁니다
-SYNC_TOKEN=$(openssl rand -hex 32)
-gh secret set HARNESS_SYNC_TOKEN --repo themoment-team/datagsm-server --body "$SYNC_TOKEN"
+# 같은 토큰을 아래 서버 설정의 harness.sync-targets.token에도 넣으므로 한 번 만들어 두 곳에 씁니다
+SYNC_TARGETS_TOKEN=$(openssl rand -hex 32)
+gh secret set HARNESS_SYNC_TARGETS_TOKEN --repo themoment-team/datagsm-server --body "$SYNC_TARGETS_TOKEN"
 gh variable set HARNESS_SYNC_TARGETS_URL --repo themoment-team/datagsm-server --body "https://<prod web 주소>/v1/harness/sync-targets"
 ```
 
@@ -65,12 +65,12 @@ harness:
       -----BEGIN RSA PRIVATE KEY-----
       ...
       -----END RSA PRIVATE KEY-----
-  sync:
-    token: "<HARNESS_SYNC_TOKEN과 같은 값>"
+  sync-targets:
+    token: "<HARNESS_SYNC_TARGETS_TOKEN과 같은 값>"
 ```
 
 - private key는 GitHub이 내려주는 PKCS#1(`BEGIN RSA PRIVATE KEY`)과 PKCS#8(`BEGIN PRIVATE KEY`) 형식을 모두 읽습니다. 한 줄로 넣을 때는 줄바꿈을 `\n`으로 적어도 됩니다.
-- 설정이 없으면 서버는 정상으로 뜨고, 하네스 API만 503을 돌려줍니다. `harness.sync.token`이 없으면 동기화 대상 목록 API도 503을 돌려주므로 동기화 워크플로가 실패합니다.
+- 설정이 없으면 서버는 정상으로 뜨고, 하네스 API만 503을 돌려줍니다. `harness.sync-targets.token`이 없으면 동기화 대상 목록 API도 503을 돌려주므로 동기화 워크플로가 실패합니다.
 - 원본 위치는 기본값(`themoment-team/datagsm-server`의 `master`, `harness/sync-manifest.yml`)을 쓰며, 바꿔야 할 때만 `harness.source.repository`, `harness.source.ref`, `harness.source.manifest-path`를 지정합니다.
 
 ## App 설정
