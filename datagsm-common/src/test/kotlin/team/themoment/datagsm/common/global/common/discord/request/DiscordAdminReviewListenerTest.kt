@@ -3,7 +3,9 @@ package team.themoment.datagsm.common.global.common.discord.request
 import feign.Feign
 import feign.Response
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldEndWith
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -150,6 +152,29 @@ class DiscordAdminReviewListenerTest :
                                     DiscordField("신청 확인", "[심사 화면 열기](https://admin.example/teacher-approvals)"),
                                 ),
                         )
+                }
+
+                it("저장소 링크가 필드 한도를 넘으면 일부를 생략하고 남은 개수를 표시한다") {
+                    // Given
+                    val client = mockk<DiscordWebhookClient>()
+                    val sent = slot<DiscordWebhookPayload>()
+                    val response = mockk<Response>(relaxUnitFun = true)
+                    val repositories = List(20) { index -> "https://github.com/example/${"repository".repeat(8)}-$index" }
+                    every { response.status() } returns 204
+                    every { client.sendRequestNotification(webhookUri, capture(sent)) } returns response
+
+                    // When
+                    withReviewListener(client, webhookUri.toString()) {
+                        transaction.executeWithoutResult {
+                            publishEvent(event.copy(repositories = repositories))
+                        }
+                    }
+
+                    // Then
+                    val embed = requireNotNull(sent.captured.embeds).single()
+                    val repositoryField = requireNotNull(embed.fields).single { it.name == "저장소" }.value
+                    repositoryField.length shouldBeLessThanOrEqual 1024
+                    repositoryField shouldEndWith "\n… 외 15개"
                 }
 
                 it("삭제 신청 알림에 전용 심사 링크를 사용하고 지원하지 않는 주소는 표시하지 않는다") {
