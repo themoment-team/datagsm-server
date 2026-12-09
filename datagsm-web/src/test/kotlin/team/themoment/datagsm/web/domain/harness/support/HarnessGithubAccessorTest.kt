@@ -3,6 +3,7 @@ package team.themoment.datagsm.web.domain.harness.support
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -16,6 +17,7 @@ import team.themoment.datagsm.web.global.thirdparty.github.GithubApiClient
 import team.themoment.datagsm.web.global.thirdparty.github.GithubAppTokenProvider
 import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubInstallationApiResponse
 import team.themoment.sdk.exception.ExpectedException
+import java.io.File
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -128,6 +130,37 @@ class HarnessGithubAccessorTest :
                         accessor.findSyncEnabled(api, 42L) shouldBe null
                         accessor.findSyncEnabled(api, 42L) shouldBe true
                     }
+                }
+
+                listOf(
+                    "base_branch: release/\n",
+                    "branch_prefix: ../x\n",
+                ).forEach { source ->
+                    context("켜져 있지만 엔진이 건너뛰는 브랜치 설정(${source.trim()})이면") {
+                        it("설정을 읽지 못한 것으로 보고 null을 돌려줘야 한다") {
+                            every { mockGithubApiClient.findFileContent("ghs_api", "acme", "api", ".harness/sync.yml", null) } returns
+                                source
+
+                            accessor.findSyncEnabled(api, 42L) shouldBe null
+                        }
+                    }
+                }
+
+                context("꺼져 있으면 브랜치 설정이 잘못되어도") {
+                    it("엔진처럼 브랜치 값을 검사하지 않고 false를 돌려줘야 한다") {
+                        every { mockGithubApiClient.findFileContent("ghs_api", "acme", "api", ".harness/sync.yml", null) } returns
+                            "enabled: false\nbase_branch: release/\n"
+
+                        accessor.findSyncEnabled(api, 42L) shouldBe false
+                    }
+                }
+            }
+
+            describe("BRANCH_PREFIX_PATTERN 값은") {
+                it("동기화 엔진의 SAFE_BRANCH_PREFIX_PATTERN과 같아야 한다") {
+                    val engine = File("../harness/scripts/list-installed-repos.py").readText()
+
+                    engine shouldContain "SAFE_BRANCH_PREFIX_PATTERN = re.compile(r\"${HarnessGithubAccessor.BRANCH_PREFIX_PATTERN}\")"
                 }
             }
 

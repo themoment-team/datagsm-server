@@ -7,6 +7,7 @@ import team.themoment.datagsm.common.domain.harness.constant.HarnessBranchName
 import team.themoment.datagsm.web.domain.harness.dto.internal.GithubRepositoryRef
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessManifest
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessRepositoryContext
+import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessSyncConfig
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessTargetConfig
 import team.themoment.datagsm.web.domain.harness.util.HarnessYamlParser
 import team.themoment.datagsm.web.global.data.HarnessEnvironment
@@ -38,7 +39,7 @@ class HarnessGithubAccessor(
     private val installationIds = ConcurrentHashMap<String, Cached<Long>>()
 
     // 목록을 열 때마다 레포 수만큼 설정 파일을 읽지 않도록 동기화 활성화 여부를 짧게 캐시한다
-    private val syncEnabled = ConcurrentHashMap<String, Cached<Boolean>>()
+    private val syncEnabled = ConcurrentHashMap<String, Cached<Boolean?>>()
 
     companion object {
         const val CONFIG_PATH = ".harness/sync.yml"
@@ -46,6 +47,10 @@ class HarnessGithubAccessor(
         const val DEFAULT_SYNC_BRANCH_PREFIX = "harness-sync/"
         private val CACHE_TTL = Duration.ofSeconds(60)
         private val BRANCH_NAME = Regex(HarnessBranchName.PATTERN)
+
+        /** 엔진(`list-installed-repos.py`)의 `SAFE_BRANCH_PREFIX_PATTERN`과 같아야 한다. 같은지 테스트가 엔진 파일과 비교한다 */
+        internal const val BRANCH_PREFIX_PATTERN = """^(?![-./])(?!.*//)(?!.*\.\.)(?!.*/\.)[A-Za-z0-9._/-]+$"""
+        private val BRANCH_PREFIX = Regex(BRANCH_PREFIX_PATTERN)
     }
 
     fun findInstallationId(repository: GithubRepositoryRef): Long? {
@@ -67,6 +72,7 @@ class HarnessGithubAccessor(
     /**
      * 설치된 레포의 기본 브랜치 `.harness/sync.yml`에서 동기화 활성화 여부를 읽는다. 파일이 없으면 엔진처럼 켜진 것으로 본다.
      * 목록 화면의 배지용이라 레포 하나를 읽지 못해도 목록 전체가 실패하지 않도록 null을 돌려준다.
+     * 켜져 있어도 `base_branch`·`branch_prefix`가 엔진 검사에 걸리면 엔진이 매번 건너뛰므로 설정을 읽지 못한 것(null)으로 본다.
      */
     fun findSyncEnabled(
         repository: GithubRepositoryRef,
@@ -78,9 +84,9 @@ class HarnessGithubAccessor(
         return try {
             val token = githubAppTokenProvider.getInstallationToken(installationId)
             val configSource = githubApiClient.findFileContent(token, repository.owner, repository.repo, CONFIG_PATH, ref = null)
-            HarnessYamlParser
-                .parseSyncConfig(configSource)
-                .enabled
+            val config = HarnessYamlParser.parseSyncConfig(configSource)
+            config.enabled
+                .takeIf { !it || hasValidBranchSettings(config) }
                 .also { syncEnabled[key] = Cached(it, clock.instant().plus(CACHE_TTL)) }
         } catch (e: ExpectedException) {
             logger().warn("Failed to read harness sync config of {}", repository.fullName, e)
@@ -91,6 +97,11 @@ class HarnessGithubAccessor(
             null
         }
     }
+
+    // 엔진의 resolve_branch_settings와 같은 검사. 값이 없으면 엔진은 기본 브랜치와 기본 접두사를 쓴다
+    private fun hasValidBranchSettings(config: HarnessSyncConfig): Boolean =
+        config.baseBranch?.let { BRANCH_NAME.matches(it) } != false &&
+            config.branchPrefix?.let { BRANCH_PREFIX.matches(it) } != false
 
     fun requireInstallationToken(repository: GithubRepositoryRef): String {
         val installationId =
