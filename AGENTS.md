@@ -37,6 +37,7 @@ Gradle 빌드에는 **Java 25**를 사용합니다.
 - 로그는 영어 동사로 시작하고 SLF4J `{}`를 사용합니다. 문자열 보간·콜론 구분자·`println()`은 금지합니다.
 - `ExpectedException`을 직접 사용합니다. 메시지는 동적 데이터 없이 한국어 합쇼체와 마침표로 작성합니다.
 - `student`/`club`/`project` 쓰기 서비스는 `EventDispatchRequested`를 발행합니다. `EventDispatchConventionTest`가 검사합니다.
+- DB 스키마는 Flyway가 관리하고 Hibernate는 `ddl-auto: validate`로 검사만 합니다. Entity를 바꾸면 `datagsm-common/src/main/resources/db/migration/`에 `V{다음 번호}__{설명}.sql`을 추가하고, 이미 적용된 마이그레이션 파일은 고치지 않습니다.
 
 ## 상세 규칙 읽기
 
