@@ -230,6 +230,7 @@ class Oauth2TokenServiceImpl(
                 refreshToken.toByteArray(),
             )
         ) {
+            logger().warn("Rejected reused refresh token for clientId {} and familyId {}", clientIdFromToken, familyId)
             oauthRefreshTokenRedisRepository.deleteById(storedToken.id)
             throw OAuthException.InvalidGrant("Refresh Token이 유효하지 않거나 만료되었습니다.")
         }
