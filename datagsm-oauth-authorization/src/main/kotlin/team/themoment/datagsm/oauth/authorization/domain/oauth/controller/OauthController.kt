@@ -270,8 +270,10 @@ class OauthController(
 
     @PostMapping("/logout")
     @Operation(
-        summary = "IdP 세션 로그아웃",
-        description = "SSO 세션을 삭제하고 세션 쿠키를 만료시킵니다. 이미 발급된 access token은 만료 전까지 유효합니다.",
+        summary = "모든 기기에서 로그아웃",
+        description =
+            "현재 세션 쿠키가 가리키는 계정의 모든 IdP 세션과 refresh token을 삭제하고 세션 쿠키를 만료시킵니다. " +
+                "이미 발급된 access token은 만료 전까지 유효합니다.",
     )
     @ApiResponses(
         value = [
