@@ -18,7 +18,7 @@ spring:
       database: 0
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: true
     open-in-view: false
     properties:
@@ -82,3 +82,15 @@ disender:
   webhook-url: ${DISENDER_WEBHOOK_URL:}
 logging:
   config: classpath:logback-spring.xml
+---
+# 이력 테이블 없이 이미 테이블이 있는 stage·prod DB만 V1(stage 스키마)으로 표시한다.
+# 로컬은 baseline하지 않아, 엔티티로 만들어진 기존 DB가 V1과 다른 채로 표시되지 않고 기동 시 멈춘다.
+spring:
+  config:
+    activate:
+      on-profile:
+        - stage
+        - prod
+  flyway:
+    baseline-on-migrate: true
+    baseline-version: 1

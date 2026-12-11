@@ -50,6 +50,8 @@ dependencies {
 
     // Database
     api(dependency.Dependencies.MYSQL_CONNECTOR)
+    api(dependency.Dependencies.SPRING_FLYWAY)
+    api(dependency.Dependencies.FLYWAY_MYSQL)
 
     // Custom Libraries
     api(dependency.Dependencies.THE_MOMENT_THE_SDK)
