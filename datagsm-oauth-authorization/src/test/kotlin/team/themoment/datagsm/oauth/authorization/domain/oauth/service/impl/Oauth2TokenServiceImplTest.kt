@@ -137,10 +137,12 @@ class Oauth2TokenServiceImplTest :
                         every { mockPasswordEncoder.matches("test-secret", "hashed-secret") } returns true
                         every { mockAccountJpaRepository.findByEmail("test@gsm.hs.kr") } returns Optional.of(account)
                         every { mockJwtProvider.generateOauthAccessToken(any(), any(), any(), any()) } returns "access-token"
-                        every { mockJwtProvider.generateOauthRefreshToken(any(), any()) } returns "refresh-token"
+                        every { mockJwtProvider.generateOauthRefreshToken(any(), any(), any()) } returns "refresh-token"
                         every { mockJwtEnvironment.accessTokenExpiration } returns 3600000L
                         every { mockJwtEnvironment.refreshTokenExpiration } returns 2592000000L
                         every { mockOauthRefreshTokenRedisRepository.deleteById(any()) } returns Unit
+                        every { mockOauthRefreshTokenRedisRepository.findAllByEmailAndClientId(any(), any()) } returns emptyList()
+                        every { mockOauthRefreshTokenRedisRepository.deleteAll(any<Iterable<OauthRefreshTokenRedisEntity>>()) } returns Unit
                         every { mockOauthRefreshTokenRedisRepository.save(any()) } answers { firstArg() }
                         every { mockOauthCodeRedisRepository.delete(any()) } returns Unit
                         every { mockOAuthScopeJpaRepository.findAllByApplicationIdIn(setOf("self")) } returns listOf(mockScopeEntity)
@@ -164,6 +166,64 @@ class Oauth2TokenServiceImplTest :
 
                         verify(exactly = 1) {
                             mockOauthCodeRedisRepository.claimUsage("test-code", "test-client", Duration.ofSeconds(300))
+                        }
+                    }
+
+                    it("로그인할 때마다 서로 다른 family로 저장하고 다른 로그인의 refresh token은 지우지 않는다") {
+                        // Given
+                        val saved = mutableListOf<OauthRefreshTokenRedisEntity>()
+                        val familyIds = mutableListOf<String>()
+                        every { mockJwtProvider.generateOauthRefreshToken(any(), any(), capture(familyIds)) } returns "refresh-token"
+                        every { mockOauthRefreshTokenRedisRepository.save(capture(saved)) } answers { firstArg() }
+
+                        // When
+                        service.execute(reqDto)
+                        service.execute(reqDto)
+
+                        // Then
+                        familyIds.toSet().size shouldBe 2
+                        saved.map { it.id } shouldBe familyIds.map { "test@gsm.hs.kr:test-client:$it" }
+                        verify(exactly = 0) { mockOauthRefreshTokenRedisRepository.deleteById(any()) }
+                        verify(exactly = 2) { mockOauthRefreshTokenRedisRepository.deleteAll(emptyList()) }
+                    }
+
+                    context("저장된 family 개수가 상한에 도달했을 때") {
+                        fun family(index: Int) =
+                            OauthRefreshTokenRedisEntity(
+                                id = "test@gsm.hs.kr:test-client:family-$index",
+                                email = "test@gsm.hs.kr",
+                                clientId = "test-client",
+                                token = "refresh-token-$index",
+                                scopes = setOf("self:read"),
+                                ttl = 2592000L,
+                                issuedAt = index.toLong(),
+                            )
+
+                        it("가장 오래된 family부터 폐기해 새 family를 포함한 10개만 남긴다") {
+                            // Given
+                            every {
+                                mockOauthRefreshTokenRedisRepository.findAllByEmailAndClientId("test@gsm.hs.kr", "test-client")
+                            } returns (1..10).map { family(it) }.shuffled()
+
+                            // When
+                            service.execute(reqDto)
+
+                            // Then
+                            verify(exactly = 1) { mockOauthRefreshTokenRedisRepository.deleteAll(listOf(family(1))) }
+                            verify(exactly = 1) { mockOauthRefreshTokenRedisRepository.save(any()) }
+                        }
+
+                        it("상한보다 적으면 아무 family도 폐기하지 않는다") {
+                            // Given
+                            every {
+                                mockOauthRefreshTokenRedisRepository.findAllByEmailAndClientId("test@gsm.hs.kr", "test-client")
+                            } returns (1..9).map { family(it) }
+
+                            // When
+                            service.execute(reqDto)
+
+                            // Then
+                            verify(exactly = 1) { mockOauthRefreshTokenRedisRepository.deleteAll(emptyList()) }
                         }
                     }
 
@@ -287,10 +347,12 @@ class Oauth2TokenServiceImplTest :
                         every { mockPasswordEncoder.matches("test-secret", "hashed-secret") } returns true
                         every { mockAccountJpaRepository.findByEmail("test@gsm.hs.kr") } returns Optional.of(account)
                         every { mockJwtProvider.generateOauthAccessToken(any(), any(), any(), any()) } returns "access-token"
-                        every { mockJwtProvider.generateOauthRefreshToken(any(), any()) } returns "refresh-token"
+                        every { mockJwtProvider.generateOauthRefreshToken(any(), any(), any()) } returns "refresh-token"
                         every { mockJwtEnvironment.accessTokenExpiration } returns 3600000L
                         every { mockJwtEnvironment.refreshTokenExpiration } returns 2592000000L
                         every { mockOauthRefreshTokenRedisRepository.deleteById(any()) } returns Unit
+                        every { mockOauthRefreshTokenRedisRepository.findAllByEmailAndClientId(any(), any()) } returns emptyList()
+                        every { mockOauthRefreshTokenRedisRepository.deleteAll(any<Iterable<OauthRefreshTokenRedisEntity>>()) } returns Unit
                         every { mockOauthRefreshTokenRedisRepository.save(any()) } answers { firstArg() }
                         every { mockOauthCodeRedisRepository.delete(any()) } returns Unit
                         every { mockOAuthScopeJpaRepository.findAllByApplicationIdIn(setOf("self")) } returns listOf(mockScopeEntity)
@@ -447,11 +509,13 @@ class Oauth2TokenServiceImplTest :
                         every { mockPasswordEncoder.matches("test-secret", "hashed-secret") } returns true
                         every { mockAccountJpaRepository.findByEmail("test@gsm.hs.kr") } returns Optional.of(openidAccount)
                         every { mockJwtProvider.generateOauthAccessToken(any(), any(), any(), any()) } returns "access-token"
-                        every { mockJwtProvider.generateOauthRefreshToken(any(), any()) } returns "refresh-token"
+                        every { mockJwtProvider.generateOauthRefreshToken(any(), any(), any()) } returns "refresh-token"
                         every { mockJwtProvider.generateIdToken(any(), any(), any()) } returns "id-token"
                         every { mockJwtEnvironment.accessTokenExpiration } returns 3600000L
                         every { mockJwtEnvironment.refreshTokenExpiration } returns 2592000000L
                         every { mockOauthRefreshTokenRedisRepository.deleteById(any()) } returns Unit
+                        every { mockOauthRefreshTokenRedisRepository.findAllByEmailAndClientId(any(), any()) } returns emptyList()
+                        every { mockOauthRefreshTokenRedisRepository.deleteAll(any<Iterable<OauthRefreshTokenRedisEntity>>()) } returns Unit
                         every { mockOauthRefreshTokenRedisRepository.save(any()) } answers { firstArg() }
                         every { mockOauthCodeRedisRepository.delete(any()) } returns Unit
                         every { mockOAuthScopeJpaRepository.findAllByApplicationIdIn(setOf("self")) } returns listOf(mockScopeEntity)
@@ -517,7 +581,7 @@ class Oauth2TokenServiceImplTest :
 
                     val storedToken =
                         OauthRefreshTokenRedisEntity(
-                            id = "test@gsm.hs.kr:test-client",
+                            id = "test@gsm.hs.kr:test-client:family-1",
                             email = "test@gsm.hs.kr",
                             clientId = "test-client",
                             token = "valid-refresh-token",
@@ -525,20 +589,28 @@ class Oauth2TokenServiceImplTest :
                             ttl = 2592000L,
                         )
 
+                    val otherFamilyToken =
+                        storedToken.copy(id = "test@gsm.hs.kr:test-client:family-2", token = "other-refresh-token")
+
                     beforeEach {
                         every { mockJwtProvider.validateToken("valid-refresh-token") } returns true
                         every { mockJwtProvider.getEmailFromToken("valid-refresh-token") } returns "test@gsm.hs.kr"
                         every { mockJwtProvider.getClientIdFromToken("valid-refresh-token") } returns "test-client"
+                        every { mockJwtProvider.getFamilyIdFromToken("valid-refresh-token") } returns "family-1"
                         every { mockClientJpaRepository.findById("test-client") } returns Optional.of(client)
                         every { mockPasswordEncoder.matches("test-secret", "hashed-secret") } returns true
-                        every { mockOauthRefreshTokenRedisRepository.findByEmailAndClientId("test@gsm.hs.kr", "test-client") } returns
+                        every { mockOauthRefreshTokenRedisRepository.findById("test@gsm.hs.kr:test-client:family-1") } returns
                             Optional.of(storedToken)
                         every { mockAccountJpaRepository.findByEmail("test@gsm.hs.kr") } returns Optional.of(account)
                         every { mockJwtProvider.generateOauthAccessToken(any(), any(), any(), any()) } returns "new-access-token"
-                        every { mockJwtProvider.generateOauthRefreshToken(any(), any()) } returns "new-refresh-token"
+                        every { mockJwtProvider.generateOauthRefreshToken(any(), any(), any()) } returns "new-refresh-token"
                         every { mockJwtEnvironment.accessTokenExpiration } returns 3600000L
                         every { mockJwtEnvironment.refreshTokenExpiration } returns 2592000000L
                         every { mockOauthRefreshTokenRedisRepository.deleteById(any()) } returns Unit
+                        every {
+                            mockOauthRefreshTokenRedisRepository.findAllByEmailAndClientId("test@gsm.hs.kr", "test-client")
+                        } returns listOf(storedToken, otherFamilyToken)
+                        every { mockOauthRefreshTokenRedisRepository.deleteAll(any<Iterable<OauthRefreshTokenRedisEntity>>()) } returns Unit
                         every { mockOauthRefreshTokenRedisRepository.save(any()) } answers { firstArg() }
                         every { mockOAuthScopeJpaRepository.findAllByApplicationIdIn(setOf("self")) } returns listOf(mockScopeEntity)
                     }
@@ -553,6 +625,59 @@ class Oauth2TokenServiceImplTest :
 
                         verify(exactly = 1) { mockJwtProvider.validateToken("valid-refresh-token") }
                         verify(exactly = 1) { mockOauthRefreshTokenRedisRepository.save(any()) }
+                    }
+
+                    it("같은 family로 회전하고 다른 family는 건드리지 않는다") {
+                        service.execute(reqDto)
+
+                        verify(exactly = 1) {
+                            mockJwtProvider.generateOauthRefreshToken("test@gsm.hs.kr", "test-client", "family-1")
+                        }
+                        verify(exactly = 1) {
+                            mockOauthRefreshTokenRedisRepository.save(
+                                match { it.id == "test@gsm.hs.kr:test-client:family-1" && it.token == "new-refresh-token" },
+                            )
+                        }
+                        verify(exactly = 0) { mockOauthRefreshTokenRedisRepository.deleteById(any()) }
+                        verify(exactly = 0) {
+                            mockOauthRefreshTokenRedisRepository.deleteAll(any<Iterable<OauthRefreshTokenRedisEntity>>())
+                        }
+                    }
+
+                    context("refresh token에 familyId가 없을 때") {
+                        beforeEach {
+                            every { mockJwtProvider.getFamilyIdFromToken("valid-refresh-token") } returns null
+                        }
+
+                        it("다시 로그인하도록 InvalidGrant 예외가 발생하고 토큰을 발급하지 않는다") {
+                            val exception =
+                                shouldThrow<OAuthException.InvalidGrant> {
+                                    service.execute(reqDto)
+                                }
+
+                            exception.error shouldBe "invalid_grant"
+                            verify(exactly = 0) { mockOauthRefreshTokenRedisRepository.save(any()) }
+                            verify(exactly = 0) { mockJwtProvider.generateOauthAccessToken(any(), any(), any(), any()) }
+                        }
+                    }
+
+                    context("family가 이미 폐기되었을 때") {
+                        beforeEach {
+                            every {
+                                mockOauthRefreshTokenRedisRepository.findById("test@gsm.hs.kr:test-client:family-1")
+                            } returns Optional.empty()
+                        }
+
+                        it("다른 family를 건드리지 않고 InvalidGrant 예외가 발생한다") {
+                            shouldThrow<OAuthException.InvalidGrant> {
+                                service.execute(reqDto)
+                            }
+
+                            verify(exactly = 0) { mockOauthRefreshTokenRedisRepository.deleteById(any()) }
+                            verify(exactly = 0) {
+                                mockOauthRefreshTokenRedisRepository.deleteAll(any<Iterable<OauthRefreshTokenRedisEntity>>())
+                            }
+                        }
                     }
 
                     it("저장된 scope가 그대로 access token에 사용된다") {
@@ -593,7 +718,7 @@ class Oauth2TokenServiceImplTest :
                     context("client에서 저장된 scope 일부가 제거되었을 때") {
                         val multiScopeStoredToken =
                             OauthRefreshTokenRedisEntity(
-                                id = "test@gsm.hs.kr:test-client",
+                                id = "test@gsm.hs.kr:test-client:family-1",
                                 email = "test@gsm.hs.kr",
                                 clientId = "test-client",
                                 token = "valid-refresh-token",
@@ -603,7 +728,7 @@ class Oauth2TokenServiceImplTest :
 
                         beforeEach {
                             every {
-                                mockOauthRefreshTokenRedisRepository.findByEmailAndClientId("test@gsm.hs.kr", "test-client")
+                                mockOauthRefreshTokenRedisRepository.findById("test@gsm.hs.kr:test-client:family-1")
                             } returns Optional.of(multiScopeStoredToken)
                         }
 
@@ -654,7 +779,7 @@ class Oauth2TokenServiceImplTest :
                                 Optional.of(clientWithoutStoredScopes)
                         }
 
-                        it("refresh token을 폐기하고 다시 로그인하도록 InvalidGrant 예외가 발생한다") {
+                        it("모든 family를 폐기하고 다시 로그인하도록 InvalidGrant 예외가 발생한다") {
                             val exception =
                                 shouldThrow<OAuthException.InvalidGrant> {
                                     service.execute(reqDto)
@@ -663,7 +788,7 @@ class Oauth2TokenServiceImplTest :
                             exception.error shouldBe "invalid_grant"
                             exception.errorDescription shouldBe "클라이언트의 권한 범위가 변경되었습니다. 다시 로그인해주세요."
                             verify(exactly = 1) {
-                                mockOauthRefreshTokenRedisRepository.deleteById("test@gsm.hs.kr:test-client")
+                                mockOauthRefreshTokenRedisRepository.deleteAll(listOf(storedToken, otherFamilyToken))
                             }
                             verify(exactly = 0) { mockOauthRefreshTokenRedisRepository.save(any()) }
                             verify(exactly = 0) { mockJwtProvider.generateOauthAccessToken(any(), any(), any(), any()) }
@@ -673,7 +798,7 @@ class Oauth2TokenServiceImplTest :
                         it("저장된 scope에 openid가 함께 있어도 InvalidGrant 예외가 발생한다") {
                             val openidStoredToken =
                                 OauthRefreshTokenRedisEntity(
-                                    id = "test@gsm.hs.kr:test-client",
+                                    id = "test@gsm.hs.kr:test-client:family-1",
                                     email = "test@gsm.hs.kr",
                                     clientId = "test-client",
                                     token = "valid-refresh-token",
@@ -681,7 +806,7 @@ class Oauth2TokenServiceImplTest :
                                     ttl = 2592000L,
                                 )
                             every {
-                                mockOauthRefreshTokenRedisRepository.findByEmailAndClientId("test@gsm.hs.kr", "test-client")
+                                mockOauthRefreshTokenRedisRepository.findById("test@gsm.hs.kr:test-client:family-1")
                             } returns Optional.of(openidStoredToken)
 
                             val exception =
@@ -691,7 +816,7 @@ class Oauth2TokenServiceImplTest :
 
                             exception.errorDescription shouldBe "클라이언트의 권한 범위가 변경되었습니다. 다시 로그인해주세요."
                             verify(exactly = 1) {
-                                mockOauthRefreshTokenRedisRepository.deleteById("test@gsm.hs.kr:test-client")
+                                mockOauthRefreshTokenRedisRepository.deleteAll(listOf(storedToken, otherFamilyToken))
                             }
                             verify(exactly = 0) { mockOauthRefreshTokenRedisRepository.save(any()) }
                         }
@@ -700,7 +825,7 @@ class Oauth2TokenServiceImplTest :
                     context("저장된 scope에 openid가 포함되어 있을 때") {
                         val openidStoredToken =
                             OauthRefreshTokenRedisEntity(
-                                id = "test@gsm.hs.kr:test-client",
+                                id = "test@gsm.hs.kr:test-client:family-1",
                                 email = "test@gsm.hs.kr",
                                 clientId = "test-client",
                                 token = "valid-refresh-token",
@@ -710,7 +835,7 @@ class Oauth2TokenServiceImplTest :
 
                         beforeEach {
                             every {
-                                mockOauthRefreshTokenRedisRepository.findByEmailAndClientId("test@gsm.hs.kr", "test-client")
+                                mockOauthRefreshTokenRedisRepository.findById("test@gsm.hs.kr:test-client:family-1")
                             } returns Optional.of(openidStoredToken)
                         }
 
@@ -729,7 +854,7 @@ class Oauth2TokenServiceImplTest :
                     context("저장된 scope가 openid뿐일 때") {
                         val openidOnlyStoredToken =
                             OauthRefreshTokenRedisEntity(
-                                id = "test@gsm.hs.kr:test-client",
+                                id = "test@gsm.hs.kr:test-client:family-1",
                                 email = "test@gsm.hs.kr",
                                 clientId = "test-client",
                                 token = "valid-refresh-token",
@@ -739,7 +864,7 @@ class Oauth2TokenServiceImplTest :
 
                         beforeEach {
                             every {
-                                mockOauthRefreshTokenRedisRepository.findByEmailAndClientId("test@gsm.hs.kr", "test-client")
+                                mockOauthRefreshTokenRedisRepository.findById("test@gsm.hs.kr:test-client:family-1")
                             } returns Optional.of(openidOnlyStoredToken)
                             every { mockOAuthScopeJpaRepository.findAllByApplicationIdIn(emptySet()) } returns emptyList()
                         }
@@ -760,11 +885,11 @@ class Oauth2TokenServiceImplTest :
 
                         beforeEach {
                             every {
-                                mockOauthRefreshTokenRedisRepository.findByEmailAndClientId("test@gsm.hs.kr", "test-client")
+                                mockOauthRefreshTokenRedisRepository.findById("test@gsm.hs.kr:test-client:family-1")
                             } returns Optional.of(rotatedStoredToken)
                         }
 
-                        it("저장된 refresh token을 id로 삭제하고 InvalidGrant 예외가 발생한다") {
+                        it("해당 family만 폐기하고 InvalidGrant 예외가 발생한다") {
                             val exception =
                                 shouldThrow<OAuthException.InvalidGrant> {
                                     service.execute(reqDto)
@@ -772,7 +897,10 @@ class Oauth2TokenServiceImplTest :
 
                             exception.error shouldBe "invalid_grant"
                             verify(exactly = 1) {
-                                mockOauthRefreshTokenRedisRepository.deleteById("test@gsm.hs.kr:test-client")
+                                mockOauthRefreshTokenRedisRepository.deleteById("test@gsm.hs.kr:test-client:family-1")
+                            }
+                            verify(exactly = 0) {
+                                mockOauthRefreshTokenRedisRepository.deleteAll(any<Iterable<OauthRefreshTokenRedisEntity>>())
                             }
                             verify(exactly = 0) { mockOauthRefreshTokenRedisRepository.save(any()) }
                         }
@@ -781,7 +909,7 @@ class Oauth2TokenServiceImplTest :
                     context("scope 파라미터를 지정한 경우") {
                         val multiScopeStoredToken =
                             OauthRefreshTokenRedisEntity(
-                                id = "test@gsm.hs.kr:test-client",
+                                id = "test@gsm.hs.kr:test-client:family-1",
                                 email = "test@gsm.hs.kr",
                                 clientId = "test-client",
                                 token = "valid-refresh-token",
@@ -797,7 +925,7 @@ class Oauth2TokenServiceImplTest :
 
                         beforeEach {
                             every {
-                                mockOauthRefreshTokenRedisRepository.findByEmailAndClientId("test@gsm.hs.kr", "test-client")
+                                mockOauthRefreshTokenRedisRepository.findById("test@gsm.hs.kr:test-client:family-1")
                             } returns Optional.of(multiScopeStoredToken)
                             every { mockClientJpaRepository.findById("test-client") } returns Optional.of(multiScopeClient)
                         }
@@ -857,7 +985,7 @@ class Oauth2TokenServiceImplTest :
                                 Optional.of(StudentDataEditRequestJpaEntity())
                         }
 
-                        it("정보 수정을 우회하지 않도록 refresh token을 폐기하고 InvalidGrant 예외가 발생한다") {
+                        it("정보 수정을 우회하지 않도록 모든 family를 폐기하고 InvalidGrant 예외가 발생한다") {
                             val exception =
                                 shouldThrow<OAuthException.InvalidGrant> {
                                     service.execute(reqDto)
@@ -865,7 +993,7 @@ class Oauth2TokenServiceImplTest :
 
                             exception.error shouldBe "invalid_grant"
                             verify(exactly = 1) {
-                                mockOauthRefreshTokenRedisRepository.deleteById("test@gsm.hs.kr:test-client")
+                                mockOauthRefreshTokenRedisRepository.deleteAll(listOf(storedToken, otherFamilyToken))
                             }
                             verify(exactly = 0) { mockOauthRefreshTokenRedisRepository.save(any()) }
                             verify(exactly = 0) { mockJwtProvider.generateOauthAccessToken(any(), any(), any(), any()) }
@@ -933,7 +1061,7 @@ class Oauth2TokenServiceImplTest :
                                 setOf(OAuthScope("self", "read", "내 정보 조회")),
                             )
                         }
-                        verify(exactly = 0) { mockJwtProvider.generateOauthRefreshToken(any(), any()) }
+                        verify(exactly = 0) { mockJwtProvider.generateOauthRefreshToken(any(), any(), any()) }
                     }
                 }
 
