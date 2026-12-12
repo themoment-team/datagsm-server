@@ -174,6 +174,9 @@ class JwtProvider(
 
     fun getFamilyIdFromToken(token: String): String? = parseClaims(token)["familyId"] as? String
 
+    // access token(사용자·client_credentials)만 scopes 클레임을 가진다.
+    fun isAccessToken(token: String): Boolean = parseClaims(token).containsKey("scopes")
+
     fun extractToken(bearerToken: String?): String? =
         if (bearerToken != null && bearerToken.startsWith("Bearer ")) {
             bearerToken.substring(7)

@@ -21,6 +21,7 @@ class JwtProviderRefreshTokenTest :
                 every { publicKey } returns encoder.encodeToString(keyPair.public.encoded)
                 every { keyId } returns "test-key-id"
                 every { refreshTokenExpiration } returns 2592000000L
+                every { accessTokenExpiration } returns 3600000L
             }
         val jwtProvider = JwtProvider(jwtEnvironment, mockk())
 
@@ -48,6 +49,33 @@ class JwtProviderRefreshTokenTest :
 
                         jwtProvider.getFamilyIdFromToken(token) shouldBe null
                     }
+                }
+            }
+
+            describe("isAccessToken 메서드는") {
+                it("scopes 클레임이 있는 client_credentials access token이면 true를 반환한다") {
+                    val token = jwtProvider.generateClientCredentialsAccessToken("client-1", emptySet())
+
+                    jwtProvider.isAccessToken(token) shouldBe true
+                }
+
+                it("refresh token이면 false를 반환한다") {
+                    val token = jwtProvider.generateOauthRefreshToken("user@gsm.hs.kr", "client-1", "family-1")
+
+                    jwtProvider.isAccessToken(token) shouldBe false
+                }
+
+                it("familyId 도입 전에 발급된 refresh token이면 false를 반환한다") {
+                    val token =
+                        Jwts
+                            .builder()
+                            .subject("user@gsm.hs.kr")
+                            .claim("clientId", "client-1")
+                            .expiration(Date(System.currentTimeMillis() + 60_000))
+                            .signWith(keyPair.private, Jwts.SIG.RS256)
+                            .compact()
+
+                    jwtProvider.isAccessToken(token) shouldBe false
                 }
             }
         }

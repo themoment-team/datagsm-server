@@ -41,10 +41,15 @@ class RevokeOauthTokenServiceImpl(
         // RFC 7009 2.2: 유효하지 않거나 이미 만료된 토큰도 폐기된 것과 같으므로 성공으로 응답한다.
         if (!jwtProvider.validateToken(token)) return
 
-        // access token은 서명만으로 검증되는 JWT라 서버에서 폐기할 수 없다. 폐기된 것처럼 응답하면 앱이 안전하다고 오해한다.
-        val familyId =
-            jwtProvider.getFamilyIdFromToken(token)
-                ?: throw OAuthException.UnsupportedTokenType("refresh token만 폐기할 수 있습니다.")
+        val familyId = jwtProvider.getFamilyIdFromToken(token)
+        if (familyId == null) {
+            // access token은 서명만으로 검증되는 JWT라 서버에서 폐기할 수 없다. 폐기된 것처럼 응답하면 앱이 안전하다고 오해한다.
+            if (jwtProvider.isAccessToken(token)) {
+                throw OAuthException.UnsupportedTokenType("refresh token만 폐기할 수 있습니다.")
+            }
+            // familyId 도입 전에 발급된 refresh token은 갱신이 거부되어 이미 쓸 수 없으므로 유효하지 않은 토큰과 같이 성공으로 응답한다.
+            return
+        }
 
         if (jwtProvider.getClientIdFromToken(token) != client.id) {
             throw OAuthException.InvalidClient("토큰이 해당 클라이언트에게 발급되지 않았습니다.")

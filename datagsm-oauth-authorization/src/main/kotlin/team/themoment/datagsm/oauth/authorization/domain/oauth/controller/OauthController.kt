@@ -449,8 +449,8 @@ class OauthController(
         description =
             "refresh token이 속한 로그인 하나만 폐기합니다. 같은 계정의 다른 기기·앱 로그인은 유지됩니다. " +
                 "앱이 로그아웃할 때 서버에서 호출합니다. application/x-www-form-urlencoded와 application/json을 받습니다. " +
-                "클라이언트 인증은 토큰 발급과 같으며, client_secret은 refresh_token 갱신처럼 생략할 수 있습니다. " +
-                "유효하지 않거나 이미 만료된 토큰도 200으로 응답합니다. " +
+                "클라이언트 인증은 refresh_token 갱신과 같아 client_secret을 생략할 수 있고, 요청 한도는 토큰 발급과 같습니다. " +
+                "유효하지 않거나 이미 만료된 토큰, familyId 도입 전에 발급된 refresh token도 200으로 응답합니다. " +
                 "access token은 JWT라 서버에서 폐기할 수 없어 unsupported_token_type으로 거절하며, 만료(1시간) 전까지 유효합니다.",
         requestBody =
             io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -466,7 +466,7 @@ class OauthController(
             ApiResponse(responseCode = "200", description = "폐기 완료 (유효하지 않거나 만료된 토큰도 동일, 본문 없음)"),
             ApiResponse(
                 responseCode = "400",
-                description = "token·client_id 누락, 중복 파라미터 (invalid_request), access token 등 refresh token이 아닌 토큰 (unsupported_token_type)",
+                description = "token·client_id 누락, 중복 파라미터 (invalid_request), access token (unsupported_token_type)",
                 content = [Content(mediaType = "application/json", schema = Schema(implementation = OAuthErrorResDto::class))],
             ),
             ApiResponse(

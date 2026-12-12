@@ -133,16 +133,30 @@ class RevokeOauthTokenServiceTest :
                     }
                 }
 
-                context("familyId가 없는 access token일 때") {
+                context("access token일 때") {
                     it("서버에서 폐기할 수 없으므로 unsupported_token_type으로 거절해야 한다") {
                         every { mockJwtProvider.validateToken("access-token") } returns true
                         every { mockJwtProvider.getFamilyIdFromToken("access-token") } returns null
+                        every { mockJwtProvider.isAccessToken("access-token") } returns true
 
                         val exception =
                             shouldThrow<OAuthException.UnsupportedTokenType> {
                                 revokeOauthTokenService.execute(reqDto.copy(token = "access-token"))
                             }
                         exception.error shouldBe "unsupported_token_type"
+                        verify(exactly = 0) { mockOauthRefreshTokenRedisRepository.deleteById(any()) }
+                    }
+                }
+
+                // 배포 직후 BFF가 로그아웃하며 보내는 토큰이 여기에 해당한다. 400을 주면 로그아웃이 실패로 처리될 수 있다.
+                context("familyId 도입 전에 발급된 refresh token일 때") {
+                    it("이미 쓸 수 없는 토큰이므로 예외 없이 끝나고 아무것도 폐기하지 않아야 한다") {
+                        every { mockJwtProvider.validateToken("legacy-refresh-token") } returns true
+                        every { mockJwtProvider.getFamilyIdFromToken("legacy-refresh-token") } returns null
+                        every { mockJwtProvider.isAccessToken("legacy-refresh-token") } returns false
+
+                        revokeOauthTokenService.execute(reqDto.copy(token = "legacy-refresh-token"))
+
                         verify(exactly = 0) { mockOauthRefreshTokenRedisRepository.deleteById(any()) }
                     }
                 }
