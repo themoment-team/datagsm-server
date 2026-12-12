@@ -29,6 +29,7 @@ import team.themoment.datagsm.common.domain.oauth.dto.request.Oauth2TokenReqDto
 import team.themoment.datagsm.common.domain.oauth.dto.request.OauthAuthorizeReqDto
 import team.themoment.datagsm.common.domain.oauth.dto.request.OauthAuthorizeSubmitReqDto
 import team.themoment.datagsm.common.domain.oauth.dto.request.OauthConsentReqDto
+import team.themoment.datagsm.common.domain.oauth.dto.request.OauthLogoutReqDto
 import team.themoment.datagsm.common.domain.oauth.dto.response.IdpSessionListResDto
 import team.themoment.datagsm.common.domain.oauth.dto.response.JwkSetResDto
 import team.themoment.datagsm.common.domain.oauth.dto.response.OAuthErrorResDto
@@ -270,17 +271,21 @@ class OauthController(
 
     @PostMapping("/logout")
     @Operation(
-        summary = "IdP 세션 로그아웃",
-        description = "SSO 세션을 삭제하고 세션 쿠키를 만료시킵니다. 이미 발급된 access token은 만료 전까지 유효합니다.",
+        summary = "로그아웃",
+        description =
+            "현재 브라우저의 IdP 세션을 삭제하고 세션 쿠키를 만료시킵니다. " +
+                "본문에 refresh token을 보내면 그 토큰이 속한 로그인 하나만 함께 폐기합니다. " +
+                "같은 계정의 다른 기기·앱 로그인은 유지되며, 이미 발급된 access token은 만료 전까지 유효합니다.",
     )
     @ApiResponses(
         value = [
-            ApiResponse(responseCode = "204", description = "로그아웃 완료 (세션이 없던 경우에도 동일)"),
+            ApiResponse(responseCode = "204", description = "로그아웃 완료 (세션이나 토큰이 없거나 유효하지 않아도 동일)"),
         ],
     )
     fun logout(
         @CookieValue(name = "\${spring.security.oauth.idp-session-cookie-name}", required = false) sessionId: String?,
-    ): ResponseEntity<Void> = logoutIdpSessionService.execute(sessionId)
+        @RequestBody(required = false) reqDto: OauthLogoutReqDto?,
+    ): ResponseEntity<Void> = logoutIdpSessionService.execute(sessionId, reqDto)
 
     @GetMapping("/idp-sessions")
     @Operation(

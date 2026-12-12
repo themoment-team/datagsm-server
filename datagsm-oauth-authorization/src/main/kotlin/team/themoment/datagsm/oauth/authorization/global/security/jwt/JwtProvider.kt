@@ -92,6 +92,7 @@ class JwtProvider(
     fun generateOauthRefreshToken(
         email: String,
         clientId: String,
+        familyId: String,
     ): String {
         val now = Date()
         val expiration = Date(now.time + jwtEnvironment.refreshTokenExpiration)
@@ -103,6 +104,7 @@ class JwtProvider(
             .and()
             .subject(email)
             .claim("clientId", clientId)
+            .claim("familyId", familyId)
             .issuedAt(now)
             .expiration(expiration)
             .signWith(privateKey, Jwts.SIG.RS256)
@@ -169,6 +171,8 @@ class JwtProvider(
     fun getClientIdFromToken(token: String): String =
         parseClaims(token)["clientId"] as? String
             ?: throw ExpectedException("토큰에 클라이언트 아이디가 존재하지 않습니다.", HttpStatus.UNAUTHORIZED)
+
+    fun getFamilyIdFromToken(token: String): String? = parseClaims(token)["familyId"] as? String
 
     fun extractToken(bearerToken: String?): String? =
         if (bearerToken != null && bearerToken.startsWith("Bearer ")) {
