@@ -34,4 +34,8 @@ sealed class OAuthException(
     class InvalidScope(
         description: String,
     ) : OAuthException("invalid_scope", description, HttpStatus.BAD_REQUEST)
+
+    class UnsupportedTokenType(
+        description: String,
+    ) : OAuthException("unsupported_token_type", description, HttpStatus.BAD_REQUEST)
 }
