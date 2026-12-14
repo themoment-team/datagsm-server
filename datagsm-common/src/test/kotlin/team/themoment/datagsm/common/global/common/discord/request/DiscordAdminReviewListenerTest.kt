@@ -51,7 +51,7 @@ class DiscordAdminReviewListenerTest :
                                         "[example/datagsm-web](https://github.com/example/datagsm-web)\n" +
                                             "[example/datagsm-server](https://github.com/example/datagsm-server)",
                                     ),
-                                    DiscordField("신청 확인", "[심사 화면 열기](https://admin.example/projects/requests)"),
+                                    DiscordField("신청 확인", "[심사 화면 열기](https://admin.example/project-reviews)"),
                                 ),
                         ),
                     ),
@@ -177,7 +177,29 @@ class DiscordAdminReviewListenerTest :
                     repositoryField shouldEndWith "\n… 외 15개"
                 }
 
-                it("삭제 신청 알림에 전용 심사 링크를 사용하고 지원하지 않는 주소는 표시하지 않는다") {
+                it("등록 신청 알림에 프로젝트 심사 화면 링크를 담는다") {
+                    // Given
+                    val client = mockk<DiscordWebhookClient>()
+                    val sent = slot<DiscordWebhookPayload>()
+                    val response = mockk<Response>(relaxUnitFun = true)
+                    every { response.status() } returns 204
+                    every { client.sendRequestNotification(webhookUri, capture(sent)) } returns response
+
+                    // When
+                    withReviewListener(client, webhookUri.toString()) {
+                        transaction.executeWithoutResult {
+                            publishEvent(event.copy(type = AdminReviewRequested.Project.Type.CREATION))
+                        }
+                    }
+
+                    // Then
+                    val embed = requireNotNull(sent.captured.embeds).single()
+                    embed.title shouldBe "프로젝트 등록 신청 접수"
+                    requireNotNull(embed.fields).single { it.name == "신청 확인" }.value shouldBe
+                        "[심사 화면 열기](https://admin.example/project-reviews)"
+                }
+
+                it("삭제 신청 알림에 프로젝트 심사 링크를 사용하고 지원하지 않는 주소는 표시하지 않는다") {
                     val client = mockk<DiscordWebhookClient>()
                     val sent = slot<DiscordWebhookPayload>()
                     val response = mockk<Response>(relaxUnitFun = true)
@@ -205,9 +227,31 @@ class DiscordAdminReviewListenerTest :
                             DiscordField("프로젝트", "DataGSM"),
                             DiscordField("배포 URL", "미등록"),
                             DiscordField("저장소", "미등록"),
-                            DiscordField("신청 확인", "[심사 화면 열기](https://admin.example/project-deletions)"),
+                            DiscordField("신청 확인", "[심사 화면 열기](https://admin.example/project-reviews)"),
                         )
                     sent.captured.allowedMentions shouldBe mapOf("parse" to emptyList<String>())
+                }
+
+                it("관리자 기본 주소가 비어 있으면 신청 확인 링크 없이 알림을 보낸다") {
+                    // Given
+                    val client = mockk<DiscordWebhookClient>()
+                    val sent = slot<DiscordWebhookPayload>()
+                    val response = mockk<Response>(relaxUnitFun = true)
+                    every { response.status() } returns 204
+                    every { client.sendRequestNotification(webhookUri, capture(sent)) } returns response
+
+                    // When
+                    withReviewListener(client, webhookUri.toString(), adminBaseUrl = "") {
+                        transaction.executeWithoutResult {
+                            publishEvent(event)
+                        }
+                    }
+
+                    // Then
+                    verify(exactly = 1) { client.sendRequestNotification(webhookUri, any()) }
+                    val embed = requireNotNull(sent.captured.embeds).single()
+                    val expected = requireNotNull(payload.embeds).single()
+                    embed.fields shouldBe requireNotNull(expected.fields).filterNot { it.name == "신청 확인" }
                 }
             }
         }
@@ -216,6 +260,7 @@ class DiscordAdminReviewListenerTest :
 private fun withReviewListener(
     client: DiscordWebhookClient,
     webhookUrl: String,
+    adminBaseUrl: String = "https://admin.example",
     block: AnnotationConfigApplicationContext.() -> Unit,
 ) {
     AnnotationConfigApplicationContext().use { context ->
@@ -225,8 +270,7 @@ private fun withReviewListener(
                 "reviewWebhook",
                 mapOf(
                     "spring.cloud.discord.webhook.request-url" to webhookUrl,
-                    "spring.cloud.discord.webhook.admin-base-url" to "https://admin.example",
-                    "spring.cloud.discord.webhook.project-deletion-review-url" to "https://admin.example/project-deletions",
+                    "spring.cloud.discord.webhook.admin-base-url" to adminBaseUrl,
                 ),
             ),
         )

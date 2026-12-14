@@ -19,7 +19,6 @@ class DiscordAdminReviewListener(
     private val discordWebhookClient: DiscordWebhookClient,
     @param:Value($$"${spring.cloud.discord.webhook.request-url:}") private val webhookUrl: String,
     @param:Value($$"${spring.cloud.discord.webhook.admin-base-url:}") private val adminBaseUrl: String,
-    @param:Value($$"${spring.cloud.discord.webhook.project-deletion-review-url:}") private val projectDeletionReviewUrl: String,
 ) {
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -51,11 +50,7 @@ class DiscordAdminReviewListener(
                     fields.add(DiscordField("프로젝트", event.projectName.escapeMarkdown()))
                     fields.add(DiscordField("배포 URL", httpUri(event.deploymentUrl)?.link("배포 페이지") ?: "미등록"))
                     fields.add(DiscordField("저장소", repositoryLinks(event.repositories)))
-                    if (event.type == AdminReviewRequested.Project.Type.DELETION) {
-                        projectDeletionReviewUrl
-                    } else {
-                        adminPage("/projects/requests")
-                    }
+                    adminPage("/project-reviews")
                 }
             }
         httpUri(reviewUrl)?.link("심사 화면 열기")?.let { fields.add(DiscordField("신청 확인", it)) }
