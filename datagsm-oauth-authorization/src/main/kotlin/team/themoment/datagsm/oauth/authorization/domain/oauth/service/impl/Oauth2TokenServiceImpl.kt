@@ -30,6 +30,7 @@ import team.themoment.sdk.exception.ExpectedException
 import team.themoment.sdk.logging.logger.logger
 import java.security.MessageDigest
 import java.time.Duration
+import java.util.UUID
 
 @Service
 class Oauth2TokenServiceImpl(
@@ -142,7 +143,8 @@ class Oauth2TokenServiceImpl(
         // 선점을 풀어 두어야 클라이언트가 같은 코드로 다시 시도할 수 있다.
         try {
             val accessToken = jwtProvider.generateOauthAccessToken(account.email, account.role, client.id, grantedScopes)
-            val refreshToken = jwtProvider.generateOauthRefreshToken(account.email, client.id)
+            val familyId = UUID.randomUUID().toString()
+            val refreshToken = jwtProvider.generateOauthRefreshToken(account.email, client.id, familyId)
 
             val idToken =
                 if (OAuthScope.OPENID in scopesToGrant) {
@@ -151,7 +153,8 @@ class Oauth2TokenServiceImpl(
                     null
                 }
 
-            saveRefreshToken(account.email, client.id, refreshToken, scopesToGrant)
+            evictOldestFamilies(account.email, client.id)
+            saveRefreshToken(account.email, client.id, familyId, refreshToken, scopesToGrant)
             oauthCodeRedisRepository.delete(oauthCode)
 
             return Oauth2TokenResDto(
@@ -201,6 +204,9 @@ class Oauth2TokenServiceImpl(
 
         val email = jwtProvider.getEmailFromToken(refreshToken)
         val clientIdFromToken = jwtProvider.getClientIdFromToken(refreshToken)
+        val familyId =
+            jwtProvider.getFamilyIdFromToken(refreshToken)
+                ?: throw OAuthException.InvalidGrant("Refresh Token이 유효하지 않거나 만료되었습니다.")
 
         val client =
             if (reqDto.clientSecret.isNullOrBlank()) {
@@ -214,18 +220,18 @@ class Oauth2TokenServiceImpl(
         }
 
         val storedToken =
-            oauthRefreshTokenRedisRepository
-                .findByEmailAndClientId(email, clientIdFromToken)
-                .orElseThrow {
-                    OAuthException.InvalidGrant("Refresh Token이 유효하지 않거나 만료되었습니다.")
-                }
+            oauthRefreshTokenRedisRepository.findByIdOrNull(
+                OauthRefreshTokenRedisEntity.idOf(email, clientIdFromToken, familyId),
+            ) ?: throw OAuthException.InvalidGrant("Refresh Token이 유효하지 않거나 만료되었습니다.")
 
+        // 이미 회전된 토큰의 재사용이므로 같은 로그인에서 이어진 family만 폐기하고, 다른 기기·앱의 로그인은 유지한다.
         if (!MessageDigest.isEqual(
                 storedToken.token.toByteArray(),
                 refreshToken.toByteArray(),
             )
         ) {
-            revokeRefreshToken(email, clientIdFromToken)
+            logger().warn("Rejected reused refresh token for clientId {} and familyId {}", clientIdFromToken, familyId)
+            oauthRefreshTokenRedisRepository.deleteById(storedToken.id)
             throw OAuthException.InvalidGrant("Refresh Token이 유효하지 않거나 만료되었습니다.")
         }
 
@@ -237,7 +243,7 @@ class Oauth2TokenServiceImpl(
         // 갱신은 로그인을 다시 거치지 않으므로, 여기서 막지 않으면 정보 수정 강제가 로그인 상태 유지로 우회된다.
         // 토큰을 폐기해 SP가 /authorize로 돌아오게 하고, 그곳에서 정보 수정 절차를 밟게 한다.
         if (pendingStudentDataEditChecker.hasPendingRequest(account)) {
-            revokeRefreshToken(email, clientIdFromToken)
+            revokeAllFamilies(email, clientIdFromToken)
             throw OAuthException.InvalidGrant("정보 수정이 필요합니다. 다시 로그인해주세요.")
         }
 
@@ -246,7 +252,7 @@ class Oauth2TokenServiceImpl(
         // scope 파라미터로 줄인 범위는 이번 access token에만 적용하고, refresh token에는 원래 동의 범위를 유지한다(RFC 6749 6절).
         val allowedScopes = client.retainCurrentScopes(storedToken.scopes)
         if (lostAllPermissionScopes(storedToken.scopes, allowedScopes)) {
-            revokeRefreshToken(email, clientIdFromToken)
+            revokeAllFamilies(email, clientIdFromToken)
             throw OAuthException.InvalidGrant("클라이언트의 권한 범위가 변경되었습니다. 다시 로그인해주세요.")
         }
 
@@ -257,9 +263,9 @@ class Oauth2TokenServiceImpl(
         val grantedScopes = stringsToScopes(scopesToGrant)
 
         val newAccessToken = jwtProvider.generateOauthAccessToken(email, account.role, clientIdFromToken, grantedScopes)
-        val newRefreshToken = jwtProvider.generateOauthRefreshToken(email, clientIdFromToken)
+        val newRefreshToken = jwtProvider.generateOauthRefreshToken(email, clientIdFromToken, familyId)
 
-        saveRefreshToken(email, clientIdFromToken, newRefreshToken, allowedScopes)
+        saveRefreshToken(email, clientIdFromToken, familyId, newRefreshToken, allowedScopes)
 
         return Oauth2TokenResDto(
             accessToken = newAccessToken,
@@ -361,25 +367,41 @@ class Oauth2TokenServiceImpl(
         allowedScopes: Set<String>,
     ): Boolean = (grantedScopes - OAuthScope.OPENID).isNotEmpty() && (allowedScopes - OAuthScope.OPENID).isEmpty()
 
-    private fun revokeRefreshToken(
+    private fun revokeAllFamilies(
         email: String,
         clientId: String,
     ) {
-        oauthRefreshTokenRedisRepository.deleteById(OauthRefreshTokenRedisEntity.idOf(email, clientId))
+        oauthRefreshTokenRedisRepository.deleteAll(
+            oauthRefreshTokenRedisRepository.findAllByEmailAndClientId(email, clientId),
+        )
+    }
+
+    // 새 family가 들어갈 자리를 남기고, 가장 오래전에 발급되거나 갱신된 family부터 폐기한다.
+    private fun evictOldestFamilies(
+        email: String,
+        clientId: String,
+    ) {
+        val evicted =
+            oauthRefreshTokenRedisRepository
+                .findAllByEmailAndClientId(email, clientId)
+                .sortedByDescending { it.issuedAt }
+                .drop(MAX_FAMILIES_PER_CLIENT - 1)
+        oauthRefreshTokenRedisRepository.deleteAll(evicted)
     }
 
     private fun saveRefreshToken(
         email: String,
         clientId: String,
+        familyId: String,
         token: String,
         scopes: Set<String>,
     ) {
-        revokeRefreshToken(email, clientId)
         val ttlSeconds = jwtEnvironment.refreshTokenExpiration / 1000
         val entity =
             OauthRefreshTokenRedisEntity.of(
                 email = email,
                 clientId = clientId,
+                familyId = familyId,
                 token = token,
                 scopes = scopes,
                 ttl = ttlSeconds,
@@ -394,5 +416,9 @@ class Oauth2TokenServiceImpl(
         if (reqDto.clientSecret.isNullOrBlank()) {
             throw OAuthException.InvalidRequest("client_secret 파라미터가 필요합니다.")
         }
+    }
+
+    private companion object {
+        const val MAX_FAMILIES_PER_CLIENT = 10
     }
 }

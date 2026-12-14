@@ -10,9 +10,11 @@ import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import team.themoment.datagsm.common.domain.oauth.dto.request.Oauth2RevokeReqDto
 import team.themoment.datagsm.common.domain.oauth.dto.request.Oauth2TokenReqDto
 import team.themoment.datagsm.common.domain.oauth.dto.response.Oauth2TokenResDto
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.Oauth2TokenService
+import team.themoment.datagsm.oauth.authorization.domain.oauth.service.RevokeOauthTokenService
 import java.util.Base64
 
 class OauthTokenEndpointTest :
@@ -20,12 +22,17 @@ class OauthTokenEndpointTest :
         lateinit var oauth2TokenService: Oauth2TokenService
         lateinit var mockMvc: MockMvc
         lateinit var captured: io.mockk.CapturingSlot<Oauth2TokenReqDto>
+        lateinit var revokeOauthTokenService: RevokeOauthTokenService
+        lateinit var capturedRevoke: io.mockk.CapturingSlot<Oauth2RevokeReqDto>
 
         beforeEach {
             oauth2TokenService = mockk()
             captured = slot()
             every { oauth2TokenService.execute(capture(captured)) } returns
                 Oauth2TokenResDto(accessToken = "at", expiresIn = 3600, refreshToken = "rt", scope = "openid")
+            revokeOauthTokenService = mockk()
+            capturedRevoke = slot()
+            every { revokeOauthTokenService.execute(capture(capturedRevoke)) } returns Unit
             val controller =
                 OauthController(
                     oauth2TokenService,
@@ -39,6 +46,7 @@ class OauthTokenEndpointTest :
                     mockk(),
                     mockk(),
                     mockk(),
+                    revokeOauthTokenService,
                 )
             mockMvc = MockMvcBuilders.standaloneSetup(controller).build()
         }
@@ -121,6 +129,45 @@ class OauthTokenEndpointTest :
                             contentType = MediaType.APPLICATION_JSON
                             content = """{"grant_type":"refresh_token","client_id":"client-1","refresh_token":"rt","scope":123}"""
                         }.andExpect { status { isBadRequest() } }
+                }
+            }
+        }
+
+        describe("POST /v1/oauth/revoke는") {
+            context("RFC 7009처럼 form 인코딩과 client_secret_basic으로 요청하면") {
+                it("헤더의 클라이언트 인증 정보와 form 파라미터로 폐기하고 200을 반환해야 한다") {
+                    // When
+                    mockMvc
+                        .post("/v1/oauth/revoke") {
+                            contentType = MediaType.APPLICATION_FORM_URLENCODED
+                            header(
+                                HttpHeaders.AUTHORIZATION,
+                                "Basic " + Base64.getEncoder().encodeToString("client-1:secret".toByteArray()),
+                            )
+                            param("token", "rt")
+                            param("token_type_hint", "refresh_token")
+                        }.andExpect { status { isOk() } }
+
+                    // Then
+                    capturedRevoke.captured shouldBe
+                        Oauth2RevokeReqDto(
+                            token = "rt",
+                            tokenTypeHint = "refresh_token",
+                            clientId = "client-1",
+                            clientSecret = "secret",
+                        )
+                }
+            }
+
+            context("JSON으로 요청하면") {
+                it("같은 DTO로 받아 폐기하고 200을 반환해야 한다") {
+                    mockMvc
+                        .post("/v1/oauth/revoke") {
+                            contentType = MediaType.APPLICATION_JSON
+                            content = """{"token":"rt","client_id":"client-1"}"""
+                        }.andExpect { status { isOk() } }
+
+                    capturedRevoke.captured shouldBe Oauth2RevokeReqDto(token = "rt", clientId = "client-1")
                 }
             }
         }

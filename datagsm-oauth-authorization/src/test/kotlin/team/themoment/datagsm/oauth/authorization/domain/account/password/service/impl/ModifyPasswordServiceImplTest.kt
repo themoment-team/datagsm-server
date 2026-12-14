@@ -178,6 +178,7 @@ class ModifyPasswordServiceImplTest :
                 OauthRefreshTokenRedisEntity.of(
                     email = email,
                     clientId = "client1",
+                    familyId = "family-1",
                     token = "token1",
                     scopes = emptySet(),
                     ttl = 3600,
@@ -186,6 +187,7 @@ class ModifyPasswordServiceImplTest :
                 OauthRefreshTokenRedisEntity.of(
                     email = email,
                     clientId = "client2",
+                    familyId = "family-2",
                     token = "token2",
                     scopes = emptySet(),
                     ttl = 3600,

@@ -126,6 +126,8 @@ sdk:
       # ResponseEntity<Void>의 302가 본문 null 처리(204)로 덮이면 브라우저가 클라이언트 콜백으로 이동하지 못한다.
       - "/v1/oauth/authorize/session"
       - "/v1/oauth/token"
+      # RFC 7009 2.2: 폐기 성공은 200이다. 감싸지 않으면 본문 null 처리로 204가 된다.
+      - "/v1/oauth/revoke"
       - "/v1/oauth/jwks"
       - "/.well-known/openid-configuration"
   swagger:

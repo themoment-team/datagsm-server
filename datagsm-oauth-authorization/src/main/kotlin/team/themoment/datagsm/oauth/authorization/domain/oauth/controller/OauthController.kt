@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import team.themoment.datagsm.common.domain.oauth.dto.request.Oauth2RevokeReqDto
 import team.themoment.datagsm.common.domain.oauth.dto.request.Oauth2TokenReqDto
 import team.themoment.datagsm.common.domain.oauth.dto.request.OauthAuthorizeReqDto
 import team.themoment.datagsm.common.domain.oauth.dto.request.OauthAuthorizeSubmitReqDto
@@ -47,6 +48,7 @@ import team.themoment.datagsm.oauth.authorization.domain.oauth.service.QueryIdpS
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.QueryJwkSetService
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.QueryOauthSessionService
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.QueryStudentDataEditRequestService
+import team.themoment.datagsm.oauth.authorization.domain.oauth.service.RevokeOauthTokenService
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.StartOauthAuthorizeFlowService
 import team.themoment.datagsm.oauth.authorization.global.util.Oauth2TokenRequestReader
 import team.themoment.sdk.response.CommonApiResponse
@@ -66,6 +68,7 @@ class OauthController(
     val queryOauthSessionService: QueryOauthSessionService,
     val queryJwkSetService: QueryJwkSetService,
     val queryStudentDataEditRequestService: QueryStudentDataEditRequestService,
+    val revokeOauthTokenService: RevokeOauthTokenService,
 ) {
     @GetMapping("/authorize")
     @Operation(
@@ -439,6 +442,63 @@ class OauthController(
         preventTokenCaching(response)
         val reqDto = Oauth2TokenRequestReader.fromForm(params)
         return oauth2TokenService.execute(Oauth2TokenRequestReader.applyBasicCredentials(reqDto, authorization))
+    }
+
+    @Operation(
+        summary = "OAuth2 refresh token 폐기 (RFC 7009)",
+        description =
+            "refresh token이 속한 로그인 하나만 폐기합니다. 같은 계정의 다른 기기·앱 로그인은 유지됩니다. " +
+                "앱이 로그아웃할 때 서버에서 호출합니다. application/x-www-form-urlencoded와 application/json을 받습니다. " +
+                "클라이언트 인증은 refresh_token 갱신과 같아 client_secret을 생략할 수 있고, 요청 한도는 토큰 발급과 같습니다. " +
+                "유효하지 않거나 이미 만료된 토큰, familyId 도입 전에 발급된 refresh token도 200으로 응답합니다. " +
+                "access token은 JWT라 서버에서 폐기할 수 없어 unsupported_token_type으로 거절하며, 만료(1시간) 전까지 유효합니다.",
+        requestBody =
+            io.swagger.v3.oas.annotations.parameters.RequestBody(
+                required = true,
+                content = [
+                    Content(mediaType = "application/x-www-form-urlencoded", schema = Schema(implementation = Oauth2RevokeReqDto::class)),
+                    Content(mediaType = "application/json", schema = Schema(implementation = Oauth2RevokeReqDto::class)),
+                ],
+            ),
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "폐기 완료 (유효하지 않거나 만료된 토큰도 동일, 본문 없음)"),
+            ApiResponse(
+                responseCode = "400",
+                description = "token·client_id 누락, 중복 파라미터 (invalid_request), access token (unsupported_token_type)",
+                content = [Content(mediaType = "application/json", schema = Schema(implementation = OAuthErrorResDto::class))],
+            ),
+            ApiResponse(
+                responseCode = "401",
+                description = "클라이언트 없음·secret 불일치·잘못된 Basic 인증 정보, 다른 클라이언트의 토큰 (invalid_client)",
+                content = [Content(mediaType = "application/json", schema = Schema(implementation = OAuthErrorResDto::class))],
+            ),
+            ApiResponse(
+                responseCode = "429",
+                description = "클라이언트 요청 한도 초과",
+                content = [Content(mediaType = "application/json", schema = Schema(implementation = CommonApiResponse::class))],
+            ),
+        ],
+    )
+    @PostMapping("/revoke", consumes = [MediaType.APPLICATION_FORM_URLENCODED_VALUE])
+    fun revokeOauth2Token(
+        @Parameter(hidden = true) @RequestParam params: MultiValueMap<String, String>,
+        @RequestHeader(HttpHeaders.AUTHORIZATION, required = false) authorization: String?,
+    ): ResponseEntity<Void> {
+        val reqDto = Oauth2TokenRequestReader.revokeFromForm(params)
+        revokeOauthTokenService.execute(Oauth2TokenRequestReader.applyBasicCredentials(reqDto, authorization))
+        return ResponseEntity.ok().build()
+    }
+
+    @Operation(hidden = true)
+    @PostMapping("/revoke", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun revokeOauth2TokenWithJson(
+        @RequestBody reqDto: Oauth2RevokeReqDto,
+        @RequestHeader(HttpHeaders.AUTHORIZATION, required = false) authorization: String?,
+    ): ResponseEntity<Void> {
+        revokeOauthTokenService.execute(Oauth2TokenRequestReader.applyBasicCredentials(reqDto, authorization))
+        return ResponseEntity.ok().build()
     }
 
     // RFC 6749 5.1: 토큰이 담긴 응답은 중간 캐시나 브라우저에 저장되면 안 된다.

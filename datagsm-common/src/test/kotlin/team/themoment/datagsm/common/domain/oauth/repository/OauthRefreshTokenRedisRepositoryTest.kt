@@ -6,6 +6,7 @@ import io.kotest.core.spec.Spec
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory
 import org.springframework.data.redis.core.RedisKeyValueAdapter
@@ -33,11 +34,15 @@ class OauthRefreshTokenRedisRepositoryTest :
         lateinit var connectionFactory: LettuceConnectionFactory
         lateinit var repository: OauthRefreshTokenRedisRepository
 
-        fun buildToken(clientId: String): OauthRefreshTokenRedisEntity =
+        fun buildToken(
+            clientId: String,
+            familyId: String,
+        ): OauthRefreshTokenRedisEntity =
             OauthRefreshTokenRedisEntity.of(
                 email = "test@gsm.hs.kr",
                 clientId = clientId,
-                token = "refresh-token-$clientId",
+                familyId = familyId,
+                token = "refresh-token-$clientId-$familyId",
                 scopes = setOf("app:read"),
                 ttl = 60L,
             )
@@ -73,26 +78,43 @@ class OauthRefreshTokenRedisRepositoryTest :
 
                 context("idOf로 만든 id로 refresh token을 삭제할 때") {
                     it("Redis에서 토큰과 email, clientId 인덱스가 모두 제거되어야 한다") {
-                        val token = buildToken("client-a")
+                        val token = buildToken("client-a", "family-1")
                         repository.save(token)
-                        repository.findByEmailAndClientId("test@gsm.hs.kr", "client-a").isPresent shouldBe true
+                        repository.findAllByEmailAndClientId("test@gsm.hs.kr", "client-a").map { it.id } shouldContainExactly
+                            listOf(token.id)
 
-                        repository.deleteById(OauthRefreshTokenRedisEntity.idOf("test@gsm.hs.kr", "client-a"))
+                        repository.deleteById(OauthRefreshTokenRedisEntity.idOf("test@gsm.hs.kr", "client-a", "family-1"))
 
                         repository.existsById(token.id) shouldBe false
-                        repository.findByEmailAndClientId("test@gsm.hs.kr", "client-a").isPresent shouldBe false
+                        repository.findAllByEmailAndClientId("test@gsm.hs.kr", "client-a").shouldBeEmpty()
                         repository.findAllByEmail("test@gsm.hs.kr").shouldBeEmpty()
                     }
                 }
 
-                context("같은 사용자의 다른 클라이언트 토큰이 있을 때") {
-                    it("삭제 대상 클라이언트의 토큰만 제거되어야 한다") {
-                        repository.save(buildToken("client-a"))
-                        repository.save(buildToken("client-b"))
+                context("같은 사용자와 클라이언트의 다른 family가 있을 때") {
+                    it("삭제 대상 family의 토큰만 제거되어야 한다") {
+                        val remaining = buildToken("client-a", "family-2")
+                        repository.save(buildToken("client-a", "family-1"))
+                        repository.save(remaining)
 
-                        repository.deleteById(OauthRefreshTokenRedisEntity.idOf("test@gsm.hs.kr", "client-a"))
+                        repository.deleteById(OauthRefreshTokenRedisEntity.idOf("test@gsm.hs.kr", "client-a", "family-1"))
 
-                        repository.findAllByEmail("test@gsm.hs.kr").map { it.clientId } shouldContainExactly listOf("client-b")
+                        repository.findAllByEmailAndClientId("test@gsm.hs.kr", "client-a").map { it.id } shouldContainExactly
+                            listOf(remaining.id)
+                    }
+                }
+            }
+
+            describe("findAllByEmailAndClientId 메서드는") {
+
+                context("같은 사용자가 여러 클라이언트에 로그인했을 때") {
+                    it("해당 클라이언트의 family만 모두 반환해야 한다") {
+                        val firstFamily = buildToken("client-a", "family-1")
+                        val secondFamily = buildToken("client-a", "family-2")
+                        repository.saveAll(listOf(firstFamily, secondFamily, buildToken("client-b", "family-3")))
+
+                        repository.findAllByEmailAndClientId("test@gsm.hs.kr", "client-a").map { it.id } shouldContainExactlyInAnyOrder
+                            listOf(firstFamily.id, secondFamily.id)
                     }
                 }
             }

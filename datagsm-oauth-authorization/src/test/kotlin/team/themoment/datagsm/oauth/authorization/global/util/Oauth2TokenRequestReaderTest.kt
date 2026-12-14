@@ -5,6 +5,7 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeSameInstanceAs
 import org.springframework.util.LinkedMultiValueMap
+import team.themoment.datagsm.common.domain.oauth.dto.request.Oauth2RevokeReqDto
 import team.themoment.datagsm.common.domain.oauth.dto.request.Oauth2TokenReqDto
 import team.themoment.datagsm.common.domain.oauth.exception.OAuthException
 import java.util.Base64
@@ -116,6 +117,64 @@ class Oauth2TokenRequestReaderTest :
                     }
                     shouldThrow<OAuthException.InvalidClient> {
                         Oauth2TokenRequestReader.applyBasicCredentials(body, basic("no-separator"))
+                    }
+                }
+            }
+
+            describe("revokeFromForm 메서드는") {
+                it("RFC 7009 파라미터 이름을 DTO로 옮겨야 한다") {
+                    // Given
+                    val params =
+                        LinkedMultiValueMap<String, String>().apply {
+                            add("token", "rt")
+                            add("token_type_hint", "refresh_token")
+                            add("client_id", "client-1")
+                            add("client_secret", "secret")
+                        }
+
+                    // When
+                    val result = Oauth2TokenRequestReader.revokeFromForm(params)
+
+                    // Then
+                    result shouldBe
+                        Oauth2RevokeReqDto(
+                            token = "rt",
+                            tokenTypeHint = "refresh_token",
+                            clientId = "client-1",
+                            clientSecret = "secret",
+                        )
+                }
+
+                it("같은 파라미터가 두 번 오면 invalid_request로 거절해야 한다") {
+                    val params =
+                        LinkedMultiValueMap<String, String>().apply {
+                            add("token", "rt-1")
+                            add("token", "rt-2")
+                        }
+
+                    shouldThrow<OAuthException.InvalidRequest> {
+                        Oauth2TokenRequestReader.revokeFromForm(params)
+                    }
+                }
+            }
+
+            describe("폐기 요청의 applyBasicCredentials 메서드는") {
+                val body = Oauth2RevokeReqDto(token = "rt")
+
+                it("Basic 헤더의 client_id와 client_secret을 채워야 한다") {
+                    val result = Oauth2TokenRequestReader.applyBasicCredentials(body, basic("client-1:secret"))
+
+                    result.clientId shouldBe "client-1"
+                    result.clientSecret shouldBe "secret"
+                }
+
+                it("Basic 헤더가 없으면 그대로 두어야 한다") {
+                    Oauth2TokenRequestReader.applyBasicCredentials(body, null) shouldBeSameInstanceAs body
+                }
+
+                it("본문에도 client_secret이 있으면 거절해야 한다") {
+                    shouldThrow<OAuthException.InvalidRequest> {
+                        Oauth2TokenRequestReader.applyBasicCredentials(body.copy(clientSecret = "secret"), basic("client-1:secret"))
                     }
                 }
             }

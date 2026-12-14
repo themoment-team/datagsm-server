@@ -39,4 +39,9 @@ data class OidcDiscoveryResDto(
     val tokenEndpointAuthMethodsSupported: List<String>,
     @field:JsonProperty("claims_supported")
     val claimsSupported: List<String>,
+    @field:JsonProperty("revocation_endpoint")
+    @field:Schema(description = "토큰 폐기 엔드포인트 (RFC 7009)")
+    val revocationEndpoint: String,
+    @field:JsonProperty("revocation_endpoint_auth_methods_supported")
+    val revocationEndpointAuthMethodsSupported: List<String>,
 )

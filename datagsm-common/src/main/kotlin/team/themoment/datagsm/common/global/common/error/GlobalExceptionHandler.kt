@@ -184,7 +184,7 @@ class GlobalExceptionHandler(
 
     private fun isOAuthTokenEndpoint(): Boolean {
         val requestUri = getCurrentRequestUri()
-        return requestUri == "/v1/oauth/token"
+        return requestUri == "/v1/oauth/token" || requestUri == "/v1/oauth/revoke"
     }
 
     private fun extractValidationErrorMessage(ex: MethodArgumentNotValidException): String {

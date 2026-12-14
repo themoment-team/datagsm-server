@@ -67,6 +67,13 @@ class QueryOidcDiscoveryServiceTest :
                         result.tokenEndpointAuthMethodsSupported shouldBe listOf("client_secret_basic", "client_secret_post", "none")
                     }
 
+                    it("토큰 폐기 엔드포인트와 인증 방식을 토큰 엔드포인트와 같게 광고해야 한다") {
+                        val result = queryOidcDiscoveryService.execute()
+
+                        result.revocationEndpoint shouldBe "https://oauth.authorization.datagsm.kr/v1/oauth/revoke"
+                        result.revocationEndpointAuthMethodsSupported shouldBe result.tokenEndpointAuthMethodsSupported
+                    }
+
                     it("scope 목록에 openid와 애플리케이션 scope가 포함되어야 한다") {
                         val result = queryOidcDiscoveryService.execute()
 

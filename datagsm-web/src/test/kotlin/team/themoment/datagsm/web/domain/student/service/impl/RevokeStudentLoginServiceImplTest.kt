@@ -36,6 +36,7 @@ class RevokeStudentLoginServiceImplTest :
             OauthRefreshTokenRedisEntity.of(
                 email = email,
                 clientId = "datagsm-web",
+                familyId = "family-1",
                 token = "refresh-token",
                 scopes = setOf("self:read"),
                 ttl = 2592000L,
