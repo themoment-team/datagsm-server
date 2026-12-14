@@ -11,6 +11,7 @@ import io.mockk.slot
 import io.mockk.spyk
 import io.mockk.verify
 import io.mockk.verifyOrder
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.http.HttpStatus
 import team.themoment.datagsm.common.domain.project.dto.request.TransferProjectDeletionPermissionReqDto
 import team.themoment.datagsm.common.domain.project.entity.ProjectDeletionRequestJpaEntity
@@ -19,6 +20,7 @@ import team.themoment.datagsm.common.domain.project.entity.constant.ProjectReque
 import team.themoment.datagsm.common.domain.project.repository.ProjectDeletionRequestJpaRepository
 import team.themoment.datagsm.common.domain.project.repository.ProjectJpaRepository
 import team.themoment.datagsm.common.domain.student.entity.StudentJpaEntity
+import team.themoment.datagsm.common.global.common.discord.request.AdminReviewRequested
 import team.themoment.datagsm.web.domain.project.service.impl.ApplyProjectDeletionServiceImpl
 import team.themoment.datagsm.web.domain.project.service.impl.TransferProjectDeletionPermissionServiceImpl
 import team.themoment.datagsm.web.global.security.provider.CurrentUserProvider
@@ -29,21 +31,32 @@ class ApplyProjectDeletionServiceTest :
         val projectRepository = mockk<ProjectJpaRepository>()
         val requestRepository = mockk<ProjectDeletionRequestJpaRepository>()
         val currentUserProvider = mockk<CurrentUserProvider>()
-        val service = ApplyProjectDeletionServiceImpl(projectRepository, requestRepository, currentUserProvider)
+        val eventPublisher = mockk<ApplicationEventPublisher>(relaxUnitFun = true)
+        val service = ApplyProjectDeletionServiceImpl(projectRepository, requestRepository, currentUserProvider, eventPublisher)
         val transferService = TransferProjectDeletionPermissionServiceImpl(projectRepository, requestRepository, currentUserProvider)
 
-        val owner = StudentJpaEntity().apply { id = 11L }
-        val participant = StudentJpaEntity().apply { id = 12L }
+        val owner =
+            StudentJpaEntity().apply {
+                id = 11L
+                name = "최초 신청자"
+            }
+        val participant =
+            StudentJpaEntity().apply {
+                id = 12L
+                name = "프로젝트 참여자"
+            }
         val project =
             ProjectJpaEntity().apply {
                 id = 1L
                 name = "테스트 프로젝트"
+                deploymentUrl = "https://project.example"
+                repositories = mutableSetOf("https://github.com/example/project")
                 appliedBy = owner
                 participants = mutableSetOf(participant)
             }
 
         beforeEach {
-            clearMocks(projectRepository, requestRepository, currentUserProvider)
+            clearMocks(projectRepository, requestRepository, currentUserProvider, eventPublisher)
             project.delegatedDeletionRequesterId = null
             project.participants = mutableSetOf(participant)
             every { currentUserProvider.getCurrentStudent() } returns owner
@@ -67,6 +80,17 @@ class ApplyProjectDeletionServiceTest :
 
                     // Then
                     result.id shouldBe 21L
+                    verify(exactly = 1) {
+                        eventPublisher.publishEvent(
+                            AdminReviewRequested.Project(
+                                AdminReviewRequested.Project.Type.DELETION,
+                                owner.name,
+                                project.name,
+                                "https://project.example",
+                                listOf("https://github.com/example/project"),
+                            ),
+                        )
+                    }
                     result.projectId shouldBe 1L
                     result.projectName shouldBe project.name
                     result.requestedById shouldBe owner.id

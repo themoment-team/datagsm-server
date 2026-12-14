@@ -42,6 +42,7 @@ class CreateAccountServiceRateLimitTest :
                     mockk<TeacherJpaRepository>(),
                     mockk<EmailCodeRedisRepository>(),
                     mockk<PasswordEncoder>(),
+                    mockk(),
                 )
             createAccountService =
                 AspectJProxyFactory(target)
