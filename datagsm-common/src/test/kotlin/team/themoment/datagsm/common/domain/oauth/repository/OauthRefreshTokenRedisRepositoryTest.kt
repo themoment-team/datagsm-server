@@ -1,8 +1,6 @@
 package team.themoment.datagsm.common.domain.oauth.repository
 
-import io.kotest.core.annotation.Condition
 import io.kotest.core.annotation.EnabledIf
-import io.kotest.core.spec.Spec
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
@@ -13,17 +11,10 @@ import org.springframework.data.redis.core.RedisKeyValueTemplate
 import org.springframework.data.redis.core.RedisTemplate
 import org.springframework.data.redis.core.mapping.RedisMappingContext
 import org.springframework.data.redis.repository.support.RedisRepositoryFactory
-import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.utility.DockerImageName
 import team.themoment.datagsm.common.domain.oauth.entity.OauthRefreshTokenRedisEntity
-import kotlin.reflect.KClass
-
-// 로컬에서는 Docker가 없으면 건너뛰지만, CI에서는 건너뛰지 않고 실행해 Docker가 없으면 실패로 드러나게 한다.
-class DockerAvailableCondition : Condition {
-    override fun evaluate(kclass: KClass<out Spec>): Boolean =
-        System.getenv("CI") == "true" || DockerClientFactory.instance().isDockerAvailable
-}
+import team.themoment.datagsm.common.global.support.DockerAvailableCondition
 
 @EnabledIf(DockerAvailableCondition::class)
 class OauthRefreshTokenRedisRepositoryTest :
