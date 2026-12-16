@@ -22,11 +22,13 @@ import team.themoment.datagsm.common.domain.client.dto.request.CreateClientReqDt
 import team.themoment.datagsm.common.domain.client.dto.request.ModifyClientReqDto
 import team.themoment.datagsm.common.domain.client.dto.request.SearchClientReqDto
 import team.themoment.datagsm.common.domain.client.dto.response.ClientListResDto
+import team.themoment.datagsm.common.domain.client.dto.response.ClientUsageResDto
 import team.themoment.datagsm.common.domain.client.dto.response.OAuthScopeListResDto
 import team.themoment.datagsm.web.domain.client.service.CreateClientService
 import team.themoment.datagsm.web.domain.client.service.DeleteClientService
 import team.themoment.datagsm.web.domain.client.service.ModifyClientService
 import team.themoment.datagsm.web.domain.client.service.QueryAvailableOauthScopesService
+import team.themoment.datagsm.web.domain.client.service.QueryClientUsageService
 import team.themoment.datagsm.web.domain.client.service.QueryMyClientService
 import team.themoment.datagsm.web.domain.client.service.SearchClientService
 import team.themoment.sdk.response.CommonApiResponse
@@ -41,6 +43,7 @@ class ClientController(
     private val queryMyClientService: QueryMyClientService,
     private val searchClientService: SearchClientService,
     private val queryAvailableOauthScopesService: QueryAvailableOauthScopesService,
+    private val queryClientUsageService: QueryClientUsageService,
 ) {
     @Operation(
         summary = "내 클라이언트 조회",
@@ -60,6 +63,24 @@ class ClientController(
         @Parameter(description = "페이지 크기 (1 이상, 상한 없음)", schema = Schema(minimum = "1"))
         @RequestParam(required = false, defaultValue = "100") size: Int,
     ): ClientListResDto = queryMyClientService.execute(page, size)
+
+    @Operation(summary = "클라이언트 사용량 조회", description = "소유자 또는 관리자가 UserInfo 사용량과 시계열을 조회합니다.")
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "조회 성공"),
+            ApiResponse(responseCode = "400", description = "지원하지 않는 조회 기간", content = [Content()]),
+            ApiResponse(responseCode = "401", description = "인증되지 않은 요청", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "클라이언트 조회 권한 없음", content = [Content()]),
+            ApiResponse(responseCode = "404", description = "클라이언트 없음", content = [Content()]),
+            ApiResponse(responseCode = "503", description = "사용량 조회 불가", content = [Content()]),
+        ],
+    )
+    @GetMapping("/{clientId}/usage")
+    fun getClientUsage(
+        @PathVariable clientId: String,
+        @Parameter(schema = Schema(allowableValues = ["24h", "7d", "30d"], defaultValue = "24h"))
+        @RequestParam(required = false) period: String?,
+    ): ClientUsageResDto = queryClientUsageService.execute(clientId, period ?: "24h")
 
     @Operation(summary = "어드민용 클라이언트 검색", description = "어드민이 등록된 클라이언트를 검색합니다. (ADMIN, ROOT 권한 필요)")
     @ApiResponses(

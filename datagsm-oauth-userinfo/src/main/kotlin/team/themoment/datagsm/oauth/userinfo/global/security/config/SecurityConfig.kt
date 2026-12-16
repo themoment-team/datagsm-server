@@ -15,7 +15,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfigurationSource
 import team.themoment.datagsm.common.domain.client.entity.constant.OAuthScope
 import team.themoment.datagsm.common.global.data.OAuthClientRateLimitEnvironment
+import team.themoment.datagsm.oauth.userinfo.domain.userinfo.service.ClientUsageRecorder
 import team.themoment.datagsm.oauth.userinfo.global.data.OauthJwtVerificationEnvironment
+import team.themoment.datagsm.oauth.userinfo.global.security.filter.ClientUsageTrackingFilter
 import team.themoment.datagsm.oauth.userinfo.global.security.filter.OAuthClientRateLimitFilter
 import team.themoment.datagsm.oauth.userinfo.global.security.handler.CustomAccessDeniedHandler
 import team.themoment.datagsm.oauth.userinfo.global.security.handler.CustomAuthenticationEntryPoint
@@ -35,6 +37,7 @@ class SecurityConfig(
     private val oauthClientRateLimitService: OAuthClientRateLimitService,
     private val oauthClientRateLimitEnvironment: OAuthClientRateLimitEnvironment,
     private val oauthJwtVerificationEnvironment: OauthJwtVerificationEnvironment,
+    private val clientUsageRecorder: ClientUsageRecorder,
 ) {
     @Bean
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
@@ -56,8 +59,11 @@ class SecurityConfig(
                 JwtAuthenticationFilter(jwtProvider, objectMapper),
                 UsernamePasswordAuthenticationFilter::class.java,
             ).addFilterAfter(
-                OAuthClientRateLimitFilter(oauthClientRateLimitService, oauthClientRateLimitEnvironment, objectMapper),
+                ClientUsageTrackingFilter(clientUsageRecorder),
                 JwtAuthenticationFilter::class.java,
+            ).addFilterAfter(
+                OAuthClientRateLimitFilter(oauthClientRateLimitService, oauthClientRateLimitEnvironment, objectMapper),
+                ClientUsageTrackingFilter::class.java,
             ).authorizeHttpRequests {
                 it
                     .requestMatchers("/userinfo")

@@ -13,6 +13,7 @@ import team.themoment.datagsm.oauth.userinfo.global.security.authentication.Oaut
 import team.themoment.datagsm.oauth.userinfo.global.security.service.OAuthClientRateLimitService
 import team.themoment.sdk.response.CommonApiResponse
 import tools.jackson.databind.ObjectMapper
+import kotlin.math.roundToInt
 
 class OAuthClientRateLimitFilter(
     private val oauthClientRateLimitService: OAuthClientRateLimitService,
@@ -32,8 +33,19 @@ class OAuthClientRateLimitFilter(
 
         val clientId = authentication.principal.clientId
         val result = oauthClientRateLimitService.tryConsumeAndReturnRemaining(clientId)
+        val capacity = oauthClientRateLimitEnvironment.capacity
 
-        response.setHeader("X-RateLimit-Limit", oauthClientRateLimitEnvironment.capacity.toString())
+        if (oauthClientRateLimitEnvironment.enabled &&
+            capacity > 0 &&
+            request.method == "GET" &&
+            request.requestURI == "${request.contextPath}/userinfo"
+        ) {
+            val remaining = result.remainingTokens.coerceIn(0L, capacity)
+            val peakBasisPoints = ((capacity - remaining).toDouble() / capacity * 10_000).roundToInt()
+            request.setAttribute(ClientUsageTrackingFilter.PEAK_BASIS_POINTS_ATTRIBUTE, peakBasisPoints)
+        }
+
+        response.setHeader("X-RateLimit-Limit", capacity.toString())
         response.setHeader("X-RateLimit-Remaining", result.remainingTokens.toString())
 
         if (!result.consumed) {
