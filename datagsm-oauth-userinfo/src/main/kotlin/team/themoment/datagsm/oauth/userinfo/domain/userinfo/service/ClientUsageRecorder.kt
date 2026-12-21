@@ -24,7 +24,6 @@ class ClientUsageRecorder(
     private var buffer = mutableMapOf<ClientHour, MutableMap<Int, ClientUsageDelta>>()
     private val pending = ArrayDeque<PendingBatch>()
     private var sequence = 0L
-    private var observedSlot: Instant? = null
 
     @Volatile
     private var running = false
@@ -55,15 +54,12 @@ class ClientUsageRecorder(
     fun flush() {
         if (!running) return
         try {
-            val snapshotAt = flushUsage()
-            val slot = Instant.ofEpochSecond(snapshotAt.epochSecond / COVERAGE_SLOT_SECONDS * COVERAGE_SLOT_SECONDS)
-            val previousSlot = observedSlot
-            if (previousSlot != null && previousSlot.plusSeconds(COVERAGE_SLOT_SECONDS) == slot) {
-                repository.recordCoverage(previousSlot)
-            }
-            observedSlot = slot
+            writePending()
+            enqueueBuffered()
+            writePending()
         } catch (exception: DataAccessException) {
             logger().warn("Failed to flush UserInfo usage", exception)
+            pending.firstOrNull()?.let { recordFailures(listOf(it)) }
         }
     }
 
@@ -79,28 +75,26 @@ class ClientUsageRecorder(
     @Synchronized
     override fun stop() {
         running = false
-        observedSlot = null
+        enqueueBuffered()
         try {
-            flushUsage()
+            writePending()
         } catch (exception: DataAccessException) {
             logger().warn("Failed to flush remaining UserInfo usage during shutdown", exception)
+            recordFailures(pending)
         }
     }
 
-    private fun flushUsage(): Instant {
-        writePending()
-        val (snapshotAt, snapshot) =
+    private fun enqueueBuffered() {
+        val snapshot =
             synchronized(bufferLock) {
                 val entries = buffer
                 buffer = mutableMapOf()
-                clock.instant() to entries
+                entries
             }
         if (snapshot.isNotEmpty()) {
             val batchSequence = ++sequence
             snapshot.forEach { (key, minutes) -> pending.addLast(PendingBatch(key, batchSequence, minutes)) }
-            writePending()
         }
-        return snapshotAt
     }
 
     private fun writePending() {
@@ -109,6 +103,16 @@ class ClientUsageRecorder(
             // Redis remembers the latest sequence per writer and key, so retries must stay in order.
             repository.recordBatch(batch.key.clientId, batch.key.hour, writerId, batch.sequence, batch.minutes)
             pending.removeFirst()
+        }
+    }
+
+    private fun recordFailures(batches: Iterable<PendingBatch>) {
+        try {
+            batches.forEach { batch ->
+                repository.recordBatchFailure(batch.key.clientId, batch.key.hour, writerId, batch.sequence, batch.minutes.keys)
+            }
+        } catch (exception: DataAccessException) {
+            logger().warn("Failed to mark pending UserInfo usage as incomplete", exception)
         }
     }
 
@@ -122,8 +126,4 @@ class ClientUsageRecorder(
         val sequence: Long,
         val minutes: Map<Int, ClientUsageDelta>,
     )
-
-    private companion object {
-        const val COVERAGE_SLOT_SECONDS = 15L
-    }
 }

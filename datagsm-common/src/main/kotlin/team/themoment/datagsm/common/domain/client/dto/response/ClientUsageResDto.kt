@@ -22,7 +22,7 @@ data class ClientUsageResDto(
     val peakUsagePercent: Double?,
     @field:Schema(description = "집계한 요청 중 오류 비율(%)")
     val errorRatePercent: Double,
-    @field:Schema(description = "전체 구간의 수집 상태를 확인했는지 여부")
+    @field:Schema(description = "전체 구간에 미복구 집계 실패가 기록되지 않았는지 여부")
     val hasFullCoverage: Boolean,
     @field:Schema(description = "시간순 구간별 요청 수")
     val series: List<ClientUsagePointResDto>,
@@ -35,6 +35,6 @@ data class ClientUsagePointResDto(
     val to: Instant,
     @field:Schema(description = "구간에 집계한 요청 수")
     val totalRequests: Long,
-    @field:Schema(description = "구간의 수집 상태를 확인했는지 여부")
+    @field:Schema(description = "구간에 미복구 집계 실패가 기록되지 않았는지 여부")
     val hasFullCoverage: Boolean,
 )

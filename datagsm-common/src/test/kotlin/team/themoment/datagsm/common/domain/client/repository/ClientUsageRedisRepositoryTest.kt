@@ -70,17 +70,16 @@ class ClientUsageRedisRepositoryTest :
                         // Then
                         buckets shouldBe
                             listOf(
-                                ClientUsageBucket(1, 0, 1000, false),
-                                ClientUsageBucket(1, 1, 7200, false),
+                                ClientUsageBucket(1, 0, 1000, true),
+                                ClientUsageBucket(1, 1, 7200, true),
                             )
                     }
                 }
 
-                context("동시 요청과 수집 상태가 기록됐을 때") {
-                    it("카운터와 최댓값을 보존하고 수집 기록이 빠진 구간을 구분한다") {
+                context("여러 수집기가 동시에 저장했을 때") {
+                    it("카운터와 최댓값을 보존한다") {
                         // Given
                         val start = Instant.now().truncatedTo(ChronoUnit.HOURS).minus(5, ChronoUnit.HOURS)
-                        (0..3).forEach { repository.recordCoverage(start.plusSeconds(it * 15L)) }
                         IntStream.range(0, 32).parallel().forEach { index ->
                             repository.recordBatch(
                                 "concurrent-client",
@@ -97,7 +96,7 @@ class ClientUsageRedisRepositoryTest :
 
                         // Then
                         minute shouldBe ClientUsageBucket(32, 16, 3100, true)
-                        hour shouldBe minute.copy(hasFullCoverage = false)
+                        hour shouldBe minute
                     }
                 }
             }
@@ -118,9 +117,36 @@ class ClientUsageRedisRepositoryTest :
 
                     // Then
                     repository.read("retry-client", hour, Duration.ofHours(1), 1).single() shouldBe
-                        ClientUsageBucket(12, 3, 7200, false)
+                        ClientUsageBucket(12, 3, 7200, true)
                     repository.read("retry-client", hour, Duration.ofMinutes(1), 2) shouldBe
-                        listOf(ClientUsageBucket(9, 2, 7200, false), ClientUsageBucket(3, 1, null, false))
+                        listOf(ClientUsageBucket(9, 2, 7200, true), ClientUsageBucket(3, 1, null, true))
+                }
+            }
+
+            describe("recordBatchFailure 메서드는") {
+                it("같은 클라이언트와 분에 남은 실패만 표시하고 저장이 복구되면 해제한다") {
+                    // Given
+                    val hour = Instant.now().truncatedTo(ChronoUnit.HOURS).minus(7, ChronoUnit.HOURS)
+                    val minute = hour.plusSeconds(60)
+                    val usage = mapOf(1 to ClientUsageDelta(2, 0, 7200))
+                    repository.recordBatchFailure("failure-client", hour, "writer-a", 1, usage.keys)
+                    repository.recordBatchFailure("failure-client", hour, "writer-a", 1, usage.keys)
+                    repository.recordBatchFailure("failure-client", hour, "writer-b", 1, usage.keys)
+
+                    // When
+                    val beforeRecovery = repository.read("failure-client", hour, Duration.ofMinutes(1), 2)
+                    val otherClient = repository.read("other-client", hour, Duration.ofHours(1), 1).single()
+                    repository.recordBatch("failure-client", hour, "writer-a", 1, usage)
+                    val partialRecovery = repository.read("failure-client", minute, Duration.ofMinutes(1), 1).single()
+                    repository.recordBatch("failure-client", hour, "writer-b", 1, usage)
+                    repository.recordBatchFailure("failure-client", hour, "writer-a", 1, usage.keys)
+                    val fullRecovery = repository.read("failure-client", hour, Duration.ofHours(1), 1).single()
+
+                    // Then
+                    beforeRecovery shouldBe listOf(ClientUsageBucket(0, 0, null, true), ClientUsageBucket(0, 0, null, false))
+                    otherClient shouldBe ClientUsageBucket(0, 0, null, true)
+                    partialRecovery shouldBe ClientUsageBucket(2, 0, 7200, false)
+                    fullRecovery shouldBe ClientUsageBucket(4, 0, 7200, true)
                 }
             }
         }

@@ -59,6 +59,7 @@ class ClientUsageRecorderTest :
                     // Then
                     sequences shouldBe listOf(1L, 1L, 2L)
                     writers.distinct().size shouldBe 1
+                    verify(exactly = 1) { repository.recordBatchFailure("client-a", hour, writers.first(), 1, setOf(23)) }
                     payloads shouldBe
                         listOf(
                             mapOf(23 to ClientUsageDelta(1, 0, 7200)),
@@ -67,23 +68,42 @@ class ClientUsageRecorderTest :
                         )
                 }
 
-                it("관측 구간이 끝난 뒤 해당 구간의 집계를 저장하고 수집 상태를 표시한다") {
+                it("실패 표시를 저장하지 못하면 묶음 저장도 실패한 다음 주기에 같은 식별자로 다시 표시한다") {
                     // Given
                     val repository = mockk<ClientUsageRedisRepository>(relaxed = true)
-                    val movingClock = mockk<Clock>()
-                    every { movingClock.instant() } returns completedAt
-                    val recorder = ClientUsageRecorder(repository, movingClock).apply { start() }
-                    recorder.flush()
+                    val recorder = ClientUsageRecorder(repository, clock).apply { start() }
+                    val delta = mapOf(23 to ClientUsageDelta(1, 0, null))
+                    val exception = DataAccessResourceFailureException("Redis unavailable")
+                    every { repository.recordBatch("client-a", hour, any(), 1, delta) } throws exception
+                    every { repository.recordBatchFailure("client-a", hour, any(), 1, setOf(23)) } throws exception andThen Unit
                     recorder.record("client-a", 200, null)
-                    every { movingClock.instant() } returns completedAt.plusSeconds(9)
 
                     // When
+                    recorder.flush()
                     recorder.flush()
 
                     // Then
                     verifyOrder {
-                        repository.recordBatch("client-a", hour, any(), 1, mapOf(23 to ClientUsageDelta(1, 0, null)))
-                        repository.recordCoverage(Instant.parse("2026-12-22T01:23:30Z"))
+                        repository.recordBatch("client-a", hour, any(), 1, delta)
+                        repository.recordBatchFailure("client-a", hour, any(), 1, setOf(23))
+                        repository.recordBatch("client-a", hour, any(), 1, delta)
+                        repository.recordBatchFailure("client-a", hour, any(), 1, setOf(23))
+                    }
+                }
+
+                it("요청이 없으면 Redis에 수집 상태를 쓰지 않는다") {
+                    // Given
+                    val repository = mockk<ClientUsageRedisRepository>()
+                    val recorder = ClientUsageRecorder(repository, clock).apply { start() }
+
+                    // When
+                    recorder.flush()
+                    recorder.stop()
+
+                    // Then
+                    verify(exactly = 0) {
+                        repository.recordBatch(any(), any(), any(), any(), any())
+                        repository.recordBatchFailure(any(), any(), any(), any(), any())
                     }
                 }
             }
