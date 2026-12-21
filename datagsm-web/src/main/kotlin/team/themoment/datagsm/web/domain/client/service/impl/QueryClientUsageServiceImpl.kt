@@ -4,6 +4,7 @@ import org.springframework.dao.DataAccessException
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import team.themoment.datagsm.common.domain.account.entity.constant.AccountRole
 import team.themoment.datagsm.common.domain.client.dto.response.ClientUsagePointResDto
 import team.themoment.datagsm.common.domain.client.dto.response.ClientUsageResDto
@@ -24,6 +25,7 @@ class QueryClientUsageServiceImpl(
     private val clientUsageRepository: ClientUsageRedisRepository,
     private val clock: Clock = Clock.systemUTC(),
 ) : QueryClientUsageService {
+    @Transactional(readOnly = true)
     override fun execute(
         clientId: String,
         period: String,
