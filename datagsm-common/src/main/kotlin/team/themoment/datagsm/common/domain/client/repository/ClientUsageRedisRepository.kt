@@ -12,29 +12,35 @@ import java.time.temporal.ChronoUnit
 class ClientUsageRedisRepository(
     private val redisTemplate: RedisTemplate<String, String>,
 ) {
-    fun record(
+    fun recordBatch(
         clientId: String,
-        completedAt: Instant,
-        error: Boolean,
-        peakBasisPoints: Int?,
+        hour: Instant,
+        writerId: String,
+        sequence: Long,
+        minutes: Map<Int, ClientUsageDelta>,
     ) {
-        val hour = completedAt.truncatedTo(ChronoUnit.HOURS)
+        val args =
+            buildList {
+                add("batch:$writerId")
+                add(sequence.toString())
+                add(expiresAt(hour))
+                minutes.forEach { (minute, delta) ->
+                    add(minute.toString())
+                    add(delta.totalRequests.toString())
+                    add(delta.errorRequests.toString())
+                    add(delta.peakBasisPoints?.toString().orEmpty())
+                }
+            }
         redisTemplate.execute(
             RECORD_SCRIPT,
             listOf(usageKey(clientId, hour)),
-            minuteOf(completedAt).toString(),
-            if (error) "1" else "0",
-            peakBasisPoints?.toString().orEmpty(),
-            expiresAt(hour),
+            *args.toTypedArray(),
         )
     }
 
-    fun recordCoverage(
-        instant: Instant,
-        failed: Boolean = false,
-    ) {
+    fun recordCoverage(instant: Instant) {
         val hour = instant.truncatedTo(ChronoUnit.HOURS)
-        val mask = if (failed) FAILURE_MASK else 1 shl (instant.epochSecond % 60 / 15).toInt()
+        val mask = 1 shl (instant.epochSecond % 60 / 15).toInt()
         redisTemplate.execute(
             COVERAGE_SCRIPT,
             listOf(coverageKey(hour)),
@@ -127,7 +133,6 @@ class ClientUsageRedisRepository(
 
     private companion object {
         const val PIPELINE_BATCH_SIZE = 128
-        const val FAILURE_MASK = 16
         const val FULL_COVERAGE_MASK = "15"
         val FIELDS = listOf("total", "errors", "peak")
         val RETENTION: Duration = Duration.ofDays(35)
@@ -150,20 +155,43 @@ class ClientUsageRedisRepository(
             DefaultRedisScript(
                 """
                 local key = KEYS[1]
-                local peak = tonumber(ARGV[3])
-                for _, prefix in ipairs({'', ARGV[1] .. ':'}) do
-                    redis.call('HINCRBY', key, prefix .. 'total', 1)
-                    if ARGV[2] == '1' then
-                        redis.call('HINCRBY', key, prefix .. 'errors', 1)
-                    end
-                    if peak then
-                        local previous = tonumber(redis.call('HGET', key, prefix .. 'peak')) or -1
-                        if peak > previous then
-                            redis.call('HSET', key, prefix .. 'peak', peak)
-                        end
+                local marker = ARGV[1]
+                local lastSequence = tonumber(redis.call('HGET', key, marker)) or 0
+                if lastSequence >= tonumber(ARGV[2]) then
+                    return 0
+                end
+
+                local updates = {marker, ARGV[2]}
+                local function addCounters(prefix, total, errors, peak)
+                    local current = redis.call('HMGET', key, prefix .. 'total', prefix .. 'errors', prefix .. 'peak')
+                    table.insert(updates, prefix .. 'total')
+                    table.insert(updates, string.format('%.0f', (tonumber(current[1]) or 0) + total))
+                    table.insert(updates, prefix .. 'errors')
+                    table.insert(updates, string.format('%.0f', (tonumber(current[2]) or 0) + errors))
+                    if peak and peak > (tonumber(current[3]) or -1) then
+                        table.insert(updates, prefix .. 'peak')
+                        table.insert(updates, peak)
                     end
                 end
-                return redis.call('EXPIREAT', key, ARGV[4])
+
+                local hourTotal = 0
+                local hourErrors = 0
+                local hourPeak = nil
+                for i = 4, #ARGV, 4 do
+                    local total = tonumber(ARGV[i + 1])
+                    local errors = tonumber(ARGV[i + 2])
+                    local peak = tonumber(ARGV[i + 3])
+                    addCounters(ARGV[i] .. ':', total, errors, peak)
+                    hourTotal = hourTotal + total
+                    hourErrors = hourErrors + errors
+                    if peak and (not hourPeak or peak > hourPeak) then
+                        hourPeak = peak
+                    end
+                end
+
+                addCounters('', hourTotal, hourErrors, hourPeak)
+                redis.call('HSET', key, unpack(updates))
+                return redis.call('EXPIREAT', key, ARGV[3])
                 """.trimIndent(),
                 Long::class.java,
             )
@@ -179,6 +207,12 @@ class ClientUsageRedisRepository(
             )
     }
 }
+
+data class ClientUsageDelta(
+    val totalRequests: Long,
+    val errorRequests: Long,
+    val peakBasisPoints: Int?,
+)
 
 data class ClientUsageBucket(
     val totalRequests: Long,
