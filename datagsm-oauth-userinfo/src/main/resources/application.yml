@@ -16,6 +16,8 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       database: 0
+      connect-timeout: 2s
+      timeout: 2s
   jpa:
     hibernate:
       ddl-auto: validate

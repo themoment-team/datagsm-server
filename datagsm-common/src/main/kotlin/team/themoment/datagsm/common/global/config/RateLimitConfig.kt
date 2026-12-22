@@ -19,18 +19,22 @@ class RateLimitConfig {
     @Bean(destroyMethod = "shutdown")
     fun redisClient(lettuceConnectionFactory: LettuceConnectionFactory): RedisClient {
         val standaloneConfig = lettuceConnectionFactory.standaloneConfiguration
+        val clientConfig = lettuceConnectionFactory.clientConfiguration
         val redisUriBuilder =
             RedisURI
                 .builder()
                 .withHost(standaloneConfig.hostName)
                 .withPort(standaloneConfig.port)
                 .withDatabase(standaloneConfig.database)
+                .withTimeout(clientConfig.commandTimeout)
 
         standaloneConfig.password.toOptional().ifPresent { passwordChars ->
             redisUriBuilder.withPassword(passwordChars)
         }
         val redisUri = redisUriBuilder.build()
-        return RedisClient.create(redisUri)
+        return RedisClient.create(redisUri).apply {
+            clientConfig.clientOptions.ifPresent(::setOptions)
+        }
     }
 
     @Bean(destroyMethod = "close")
