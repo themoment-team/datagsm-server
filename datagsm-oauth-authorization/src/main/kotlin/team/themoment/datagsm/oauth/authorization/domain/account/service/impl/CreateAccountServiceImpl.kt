@@ -1,5 +1,6 @@
 package team.themoment.datagsm.oauth.authorization.domain.account.service.impl
 
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.http.HttpStatus
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
@@ -14,6 +15,7 @@ import team.themoment.datagsm.common.domain.account.repository.EmailCodeRedisRep
 import team.themoment.datagsm.common.domain.student.repository.StudentJpaRepository
 import team.themoment.datagsm.common.domain.teacher.entity.TeacherJpaEntity
 import team.themoment.datagsm.common.domain.teacher.repository.TeacherJpaRepository
+import team.themoment.datagsm.common.global.common.discord.request.AdminReviewRequested
 import team.themoment.datagsm.oauth.authorization.domain.account.service.CreateAccountService
 import team.themoment.datagsm.oauth.authorization.global.security.annotation.PasswordResetRateLimitType
 import team.themoment.datagsm.oauth.authorization.global.security.annotation.PasswordResetRateLimited
@@ -27,6 +29,7 @@ class CreateAccountServiceImpl(
     private val teacherJpaRepository: TeacherJpaRepository,
     private val emailCodeRedisRepository: EmailCodeRedisRepository,
     private val passwordEncoder: PasswordEncoder,
+    private val eventPublisher: ApplicationEventPublisher,
 ) : CreateAccountService {
     // 가입 코드를 다시 검사하므로, 검증 API와 버킷을 공유해야 이쪽으로 우회한 대입을 막을 수 있다.
     @PasswordResetRateLimited(type = PasswordResetRateLimitType.SIGNUP_CHECK_CODE)
@@ -44,12 +47,13 @@ class CreateAccountServiceImpl(
                 role = AccountRole.USER
             }
 
-        when (reqDto.objectType) {
+        return when (reqDto.objectType) {
             AccountObjectType.STUDENT -> {
                 val student = studentJpaRepository.findByEmail(reqDto.email).orElse(null)
                 newAccount.objectId = student?.id
                 newAccount.objectType = AccountObjectType.STUDENT
                 newAccount.status = AccountStatus.ACTIVE
+                accountJpaRepository.save(newAccount)
             }
             AccountObjectType.TEACHER -> {
                 val name =
@@ -68,10 +72,11 @@ class CreateAccountServiceImpl(
                 newAccount.objectId = teacher.id
                 newAccount.objectType = AccountObjectType.TEACHER
                 newAccount.status = AccountStatus.PENDING
+                val savedAccount = accountJpaRepository.save(newAccount)
+                eventPublisher.publishEvent(AdminReviewRequested.TeacherSignup(name, department.value))
+                savedAccount
             }
         }
-
-        return accountJpaRepository.save(newAccount)
     }
 
     private fun consumeEmailCode(

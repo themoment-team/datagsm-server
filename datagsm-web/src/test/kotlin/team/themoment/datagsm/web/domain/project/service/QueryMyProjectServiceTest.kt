@@ -96,6 +96,7 @@ class QueryMyProjectServiceTest :
                         result.projects[0].projectId shouldBe 10L
                         result.projects[0].requestStatus shouldBe ProjectRequestStatus.ACCEPTED
                         result.projects[0].role shouldBe ProjectMemberRole.OWNER
+                        result.projects[0].hasDeletionRequestPermission shouldBe true
                     }
                 }
 
@@ -126,6 +127,7 @@ class QueryMyProjectServiceTest :
                         val result = queryMyProjectService.execute(QueryMyProjectReqDto())
 
                         result.projects[0].role shouldBe ProjectMemberRole.PARTICIPANT
+                        result.projects[0].hasDeletionRequestPermission shouldBe false
                     }
                 }
 

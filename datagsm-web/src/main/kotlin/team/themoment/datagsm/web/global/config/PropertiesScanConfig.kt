@@ -11,6 +11,7 @@ import team.themoment.datagsm.common.global.data.PublicApiRateLimitEnvironment
 import team.themoment.datagsm.common.global.storage.ProjectIconUrlResolver
 import team.themoment.datagsm.web.global.data.HarnessEnvironment
 import team.themoment.datagsm.web.global.data.OauthJwtVerificationEnvironment
+import team.themoment.datagsm.web.global.data.ServerHealthCheckEnvironment
 
 @Configuration
 @EnableConfigurationProperties(
@@ -21,6 +22,7 @@ import team.themoment.datagsm.web.global.data.OauthJwtVerificationEnvironment
     OauthJwtVerificationEnvironment::class,
     ProjectIconStorageEnvironment::class,
     PublicApiRateLimitEnvironment::class,
+    ServerHealthCheckEnvironment::class,
 )
 class PropertiesScanConfig {
     @Bean

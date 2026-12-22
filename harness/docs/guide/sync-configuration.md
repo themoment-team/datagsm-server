@@ -8,6 +8,10 @@ order: 30
 
 타깃 레포에서 어떤 파일을 받을지 직접 제어하는 방법입니다.
 
+## 동기화 대상
+
+GitHub App을 설치하고, 그 레포가 **DataGSM 프로젝트에 등록**되어 있어야 동기화됩니다. 프로젝트의 레포 주소는 `github.com/<owner>/<repo>` 형식이어야 하며 `/tree/main` 같은 하위 경로가 붙으면 인정하지 않습니다. 허용 소유자(기본값 `themoment-team`)의 레포는 등록하지 않아도 동기화됩니다. 자세한 내용은 [GitHub App 설정](./github-app-setup.md)을 참고하세요.
+
 ## 기본 동작
 
 `.harness/sync.yml`이 없으면 기본 그룹(`claude`, `codex`, `gemini`)이 모두 동기화됩니다.  

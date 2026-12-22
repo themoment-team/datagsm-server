@@ -9,6 +9,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import org.springframework.context.ApplicationEventPublisher
 import team.themoment.datagsm.common.domain.club.entity.ClubJpaEntity
 import team.themoment.datagsm.common.domain.club.entity.constant.ClubType
 import team.themoment.datagsm.common.domain.club.repository.ClubJpaRepository
@@ -19,6 +20,7 @@ import team.themoment.datagsm.common.domain.project.repository.ProjectEditReques
 import team.themoment.datagsm.common.domain.student.entity.StudentJpaEntity
 import team.themoment.datagsm.common.domain.student.entity.constant.Sex
 import team.themoment.datagsm.common.domain.student.repository.StudentJpaRepository
+import team.themoment.datagsm.common.global.common.discord.request.AdminReviewRequested
 import team.themoment.datagsm.web.domain.project.mapper.ProjectApplicationAssembler
 import team.themoment.datagsm.web.domain.project.mapper.ProjectEditRequestMapper
 import team.themoment.datagsm.web.domain.project.service.impl.ApplyProjectServiceImpl
@@ -35,12 +37,13 @@ class ApplyProjectServiceTest :
         val mockStudentRepository = mockk<StudentJpaRepository>()
         val mockIconStorage = mockk<ProjectIconStorage>()
         val mockCurrentUserProvider = mockk<CurrentUserProvider>()
+        val eventPublisher = mockk<ApplicationEventPublisher>(relaxUnitFun = true)
 
         val assembler = ProjectApplicationAssembler(mockClubRepository, mockStudentRepository, mockIconStorage)
         val mapper = ProjectEditRequestMapper(mockIconStorage)
 
         val applyProjectService =
-            ApplyProjectServiceImpl(mockEditRequestRepository, assembler, mapper, mockCurrentUserProvider)
+            ApplyProjectServiceImpl(mockEditRequestRepository, assembler, mapper, mockCurrentUserProvider, eventPublisher)
 
         val applicant =
             StudentJpaEntity().apply {
@@ -110,6 +113,17 @@ class ApplyProjectServiceTest :
                         captured.captured.repositories shouldContainExactlyInAnyOrder listOf("https://github.com/team/repo")
 
                         result.id shouldBe 100L
+                        verify(exactly = 1) {
+                            eventPublisher.publishEvent(
+                                AdminReviewRequested.Project(
+                                    AdminReviewRequested.Project.Type.CREATION,
+                                    applicant.name,
+                                    reqDto.name,
+                                    reqDto.deploymentUrl,
+                                    reqDto.repositories,
+                                ),
+                            )
+                        }
                         result.originalProjectId shouldBe null
                         result.requestStatus shouldBe ProjectRequestStatus.PENDING
                     }

@@ -6,8 +6,8 @@ import io.kotest.matchers.shouldBe
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.utility.DockerImageName
-import team.themoment.datagsm.common.domain.oauth.repository.DockerAvailableCondition
 import team.themoment.datagsm.common.global.config.RedisConfig
+import team.themoment.datagsm.common.global.support.DockerAvailableCondition
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit

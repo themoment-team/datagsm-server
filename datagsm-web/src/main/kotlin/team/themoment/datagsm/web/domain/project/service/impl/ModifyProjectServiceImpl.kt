@@ -41,8 +41,8 @@ class ModifyProjectServiceImpl(
     ): ProjectResDto {
         val project =
             projectJpaRepository
-                .findById(projectId)
-                .orElseThrow { ExpectedException("프로젝트를 찾을 수 없습니다.", HttpStatus.NOT_FOUND) }
+                .findByIdForUpdate(projectId)
+                ?: throw ExpectedException("프로젝트를 찾을 수 없습니다.", HttpStatus.NOT_FOUND)
         if (projectJpaRepository.existsByNameAndIdNot(reqDto.name, projectId)) {
             throw ExpectedException("이미 존재하는 프로젝트 이름입니다.", HttpStatus.CONFLICT)
         }

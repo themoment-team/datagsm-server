@@ -72,6 +72,10 @@ object Dependencies {
     // Database
     const val MYSQL_CONNECTOR = "com.mysql:mysql-connector-j"
 
+    // Flyway (버전은 Spring Boot BOM이 관리한다)
+    const val SPRING_FLYWAY = "org.springframework.boot:spring-boot-starter-flyway"
+    const val FLYWAY_MYSQL = "org.flywaydb:flyway-mysql"
+
     // Custom Libraries
     const val THE_MOMENT_THE_SDK = "com.github.themoment-team:the-sdk:${THE_MOMENT_THE_SDK_VERSION}"
 

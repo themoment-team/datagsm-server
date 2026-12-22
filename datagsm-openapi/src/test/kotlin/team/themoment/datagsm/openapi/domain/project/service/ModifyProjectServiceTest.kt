@@ -95,7 +95,7 @@ class ModifyProjectServiceTest :
                         )
 
                     beforeEach {
-                        every { mockProjectRepository.findById(projectId) } returns Optional.of(existingProject)
+                        every { mockProjectRepository.findByIdForUpdate(projectId) } returns existingProject
                         every {
                             mockProjectRepository.existsByNameAndIdNot(
                                 updateRequest.name,
@@ -114,7 +114,7 @@ class ModifyProjectServiceTest :
                         result.startYear shouldBe 2023
                         result.participants shouldBe emptyList()
 
-                        verify(exactly = 1) { mockProjectRepository.findById(projectId) }
+                        verify(exactly = 1) { mockProjectRepository.findByIdForUpdate(projectId) }
                         verify(exactly = 1) {
                             mockProjectRepository.existsByNameAndIdNot(
                                 updateRequest.name,
@@ -149,7 +149,7 @@ class ModifyProjectServiceTest :
                         existingProject.iconKey = "project-icons/3f2504e0-4f89-11d3-9a0c-0305e82c3301.png"
                         existingProject.deploymentUrl = "https://datagsm.kr"
 
-                        every { mockProjectRepository.findById(projectId) } returns Optional.of(existingProject)
+                        every { mockProjectRepository.findByIdForUpdate(projectId) } returns existingProject
                         every {
                             mockProjectRepository.existsByNameAndIdNot(updateRequest.name, projectId)
                         } returns false
@@ -179,7 +179,7 @@ class ModifyProjectServiceTest :
                     beforeEach {
                         existingProject.categories = mutableSetOf(ProjectCategory.TEAM)
 
-                        every { mockProjectRepository.findById(projectId) } returns Optional.of(existingProject)
+                        every { mockProjectRepository.findByIdForUpdate(projectId) } returns existingProject
                         every {
                             mockProjectRepository.existsByNameAndIdNot(updateRequest.name, projectId)
                         } returns false
@@ -207,7 +207,7 @@ class ModifyProjectServiceTest :
                     beforeEach {
                         existingProject.categories = mutableSetOf(ProjectCategory.TEAM)
 
-                        every { mockProjectRepository.findById(projectId) } returns Optional.of(existingProject)
+                        every { mockProjectRepository.findByIdForUpdate(projectId) } returns existingProject
                         every {
                             mockProjectRepository.existsByNameAndIdNot(updateRequest.name, projectId)
                         } returns false
@@ -240,7 +240,7 @@ class ModifyProjectServiceTest :
                         existingProject.repositories = mutableSetOf("https://github.com/team/old-repo")
                         existingProject.techStacks = mutableSetOf("Java", "Spring")
 
-                        every { mockProjectRepository.findById(projectId) } returns Optional.of(existingProject)
+                        every { mockProjectRepository.findByIdForUpdate(projectId) } returns existingProject
                         every {
                             mockProjectRepository.existsByNameAndIdNot(
                                 updateRequest.name,
@@ -269,7 +269,7 @@ class ModifyProjectServiceTest :
                         )
 
                     beforeEach {
-                        every { mockProjectRepository.findById(999L) } returns Optional.empty()
+                        every { mockProjectRepository.findByIdForUpdate(999L) } returns null
                     }
 
                     it("ExpectedException이 발생해야 한다") {
@@ -280,7 +280,7 @@ class ModifyProjectServiceTest :
 
                         exception.message shouldBe "프로젝트를 찾을 수 없습니다."
 
-                        verify(exactly = 1) { mockProjectRepository.findById(999L) }
+                        verify(exactly = 1) { mockProjectRepository.findByIdForUpdate(999L) }
                         verify(exactly = 0) { mockProjectRepository.existsByNameAndIdNot(any(), any()) }
                     }
                 }
@@ -304,7 +304,7 @@ class ModifyProjectServiceTest :
                         )
 
                     beforeEach {
-                        every { mockProjectRepository.findById(projectId) } returns Optional.of(existingProject)
+                        every { mockProjectRepository.findByIdForUpdate(projectId) } returns existingProject
                         every {
                             mockProjectRepository.existsByNameAndIdNot(
                                 updateRequest.name,
@@ -337,7 +337,7 @@ class ModifyProjectServiceTest :
                         )
 
                     beforeEach {
-                        every { mockProjectRepository.findById(projectId) } returns Optional.of(existingProject)
+                        every { mockProjectRepository.findByIdForUpdate(projectId) } returns existingProject
                         every {
                             mockProjectRepository.existsByNameAndIdNot(
                                 updateRequest.name,
@@ -366,7 +366,7 @@ class ModifyProjectServiceTest :
                         )
 
                     beforeEach {
-                        every { mockProjectRepository.findById(projectId) } returns Optional.of(existingProject)
+                        every { mockProjectRepository.findByIdForUpdate(projectId) } returns existingProject
                         every {
                             mockProjectRepository.existsByNameAndIdNot(
                                 updateRequest.name,
@@ -395,7 +395,7 @@ class ModifyProjectServiceTest :
                         )
 
                     beforeEach {
-                        every { mockProjectRepository.findById(projectId) } returns Optional.of(existingProject)
+                        every { mockProjectRepository.findByIdForUpdate(projectId) } returns existingProject
                         every {
                             mockProjectRepository.existsByNameAndIdNot(
                                 updateRequest.name,

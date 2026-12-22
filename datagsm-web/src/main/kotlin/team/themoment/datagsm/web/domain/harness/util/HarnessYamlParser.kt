@@ -47,7 +47,8 @@ object HarnessYamlParser {
                     else -> invalid("sync config root must be a mapping")
                 }
             HarnessSyncConfig(
-                enabled = optional<Boolean>(root, "enabled") ?: true,
+                // 엔진(config.get("enabled", True))과 같이 키가 없을 때만 켜짐으로 본다. `enabled:`처럼 값이 비어 있으면 꺼짐이다
+                enabled = if ("enabled" in root) optional<Boolean>(root, "enabled") ?: false else true,
                 groups = stringList(root["groups"], "groups"),
                 overrides = overrides(root),
                 baseBranch = optional<String>(root, "base_branch"),

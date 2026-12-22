@@ -42,6 +42,21 @@ class JwtAuthenticationFilterTest :
                 }
             }
 
+            context("revoke 엔드포인트에 Basic 클라이언트 인증 헤더가 오면") {
+                it("JWT로 해석하지 않고 컨트롤러까지 넘겨야 한다") {
+                    // Given
+                    val chain = MockFilterChain()
+                    val response = MockHttpServletResponse()
+
+                    // When
+                    filter.doFilter(request("/v1/oauth/revoke"), response, chain)
+
+                    // Then
+                    chain.request.shouldNotBeNull()
+                    response.status shouldBe 200
+                }
+            }
+
             context("다른 경로에 Bearer가 아닌 Authorization 헤더가 오면") {
                 it("기존처럼 401로 거절해야 한다") {
                     // Given

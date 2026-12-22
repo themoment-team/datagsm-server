@@ -3,10 +3,12 @@ package team.themoment.datagsm.web.domain.harness.support
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.springframework.http.HttpStatus
+import org.springframework.web.client.ResourceAccessException
 import team.themoment.datagsm.web.domain.harness.dto.internal.GithubRepositoryRef
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessManifest
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessRepositoryContext
@@ -16,6 +18,7 @@ import team.themoment.datagsm.web.global.thirdparty.github.GithubApiClient
 import team.themoment.datagsm.web.global.thirdparty.github.GithubAppTokenProvider
 import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubInstallationApiResponse
 import team.themoment.sdk.exception.ExpectedException
+import java.io.File
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -90,6 +93,85 @@ class HarnessGithubAccessorTest :
                         accessor.findInstallationId(api) shouldBe null
                         accessor.findInstallationId(api) shouldBe 42L
                     }
+                }
+            }
+
+            describe("findSyncEnabled 메서드는") {
+                beforeEach {
+                    every { mockTokenProvider.getInstallationToken(42L) } returns "ghs_api"
+                }
+
+                context("기본 브랜치 설정에서 동기화를 껐으면") {
+                    it("false를 돌려주고 60초 동안은 다시 읽지 않아야 한다") {
+                        every { mockGithubApiClient.findFileContent("ghs_api", "acme", "api", ".harness/sync.yml", null) } returns
+                            "enabled: false\n"
+
+                        accessor.findSyncEnabled(api, 42L) shouldBe false
+                        accessor.findSyncEnabled(api, 42L) shouldBe false
+                        clock.now = clock.now.plus(Duration.ofSeconds(61))
+                        accessor.findSyncEnabled(api, 42L) shouldBe false
+
+                        verify(exactly = 2) { mockGithubApiClient.findFileContent(any(), any(), any(), any(), any()) }
+                    }
+                }
+
+                context("설정 파일이 없으면") {
+                    it("동기화 엔진처럼 켜진 것으로 봐야 한다") {
+                        every { mockGithubApiClient.findFileContent("ghs_api", "acme", "api", ".harness/sync.yml", null) } returns null
+
+                        accessor.findSyncEnabled(api, 42L) shouldBe true
+                    }
+                }
+
+                context("설정 파일 형식이 올바르지 않으면") {
+                    it("목록 전체가 실패하지 않도록 null을 돌려주고 캐시하지 않아야 한다") {
+                        every { mockGithubApiClient.findFileContent("ghs_api", "acme", "api", ".harness/sync.yml", null) } returnsMany
+                            listOf("enabled: [\n", "enabled: true\n")
+
+                        accessor.findSyncEnabled(api, 42L) shouldBe null
+                        accessor.findSyncEnabled(api, 42L) shouldBe true
+                    }
+                }
+
+                context("GitHub에 닿지 못해 설정 파일을 읽지 못하면") {
+                    it("목록 전체가 실패하지 않도록 null을 돌려주고 캐시하지 않아야 한다") {
+                        every { mockGithubApiClient.findFileContent("ghs_api", "acme", "api", ".harness/sync.yml", null) } throws
+                            ResourceAccessException("Read timed out") andThen "enabled: true\n"
+
+                        accessor.findSyncEnabled(api, 42L) shouldBe null
+                        accessor.findSyncEnabled(api, 42L) shouldBe true
+                    }
+                }
+
+                listOf(
+                    "base_branch: release/\n",
+                    "branch_prefix: ../x\n",
+                ).forEach { source ->
+                    context("켜져 있지만 엔진이 건너뛰는 브랜치 설정(${source.trim()})이면") {
+                        it("설정을 읽지 못한 것으로 보고 null을 돌려줘야 한다") {
+                            every { mockGithubApiClient.findFileContent("ghs_api", "acme", "api", ".harness/sync.yml", null) } returns
+                                source
+
+                            accessor.findSyncEnabled(api, 42L) shouldBe null
+                        }
+                    }
+                }
+
+                context("꺼져 있으면 브랜치 설정이 잘못되어도") {
+                    it("엔진처럼 브랜치 값을 검사하지 않고 false를 돌려줘야 한다") {
+                        every { mockGithubApiClient.findFileContent("ghs_api", "acme", "api", ".harness/sync.yml", null) } returns
+                            "enabled: false\nbase_branch: release/\n"
+
+                        accessor.findSyncEnabled(api, 42L) shouldBe false
+                    }
+                }
+            }
+
+            describe("BRANCH_PREFIX_PATTERN 값은") {
+                it("동기화 엔진의 SAFE_BRANCH_PREFIX_PATTERN과 같아야 한다") {
+                    val engine = File("../harness/scripts/list-installed-repos.py").readText()
+
+                    engine shouldContain "SAFE_BRANCH_PREFIX_PATTERN = re.compile(r\"${HarnessGithubAccessor.BRANCH_PREFIX_PATTERN}\")"
                 }
             }
 

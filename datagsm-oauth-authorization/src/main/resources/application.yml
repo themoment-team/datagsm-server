@@ -18,7 +18,7 @@ spring:
       database: 0
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: true
     open-in-view: false
     properties:
@@ -42,6 +42,8 @@ spring:
     discord:
       webhook:
         url: ${DISCORD_EMERGENCY_ALERT_CHANNEL_WEBHOOK}
+        request-url: ${DISCORD_REQUEST_ALERT_CHANNEL_WEBHOOK:}
+        admin-base-url: ${DISCORD_ADMIN_REVIEW_BASE_URL:}
   security:
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS}
@@ -126,6 +128,8 @@ sdk:
       # ResponseEntity<Void>의 302가 본문 null 처리(204)로 덮이면 브라우저가 클라이언트 콜백으로 이동하지 못한다.
       - "/v1/oauth/authorize/session"
       - "/v1/oauth/token"
+      # RFC 7009 2.2: 폐기 성공은 200이다. 감싸지 않으면 본문 null 처리로 204가 된다.
+      - "/v1/oauth/revoke"
       - "/v1/oauth/jwks"
       - "/.well-known/openid-configuration"
   swagger:
@@ -146,3 +150,15 @@ disender:
   webhook-url: ${DISENDER_WEBHOOK_URL:}
 logging:
   config: classpath:logback-spring.xml
+---
+# 이력 테이블 없이 이미 테이블이 있는 stage·prod DB만 V1(stage 스키마)으로 표시한다.
+# 로컬은 baseline하지 않아, 엔티티로 만들어진 기존 DB가 V1과 다른 채로 표시되지 않고 기동 시 멈춘다.
+spring:
+  config:
+    activate:
+      on-profile:
+        - stage
+        - prod
+  flyway:
+    baseline-on-migrate: true
+    baseline-version: 1

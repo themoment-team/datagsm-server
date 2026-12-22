@@ -49,6 +49,13 @@ docker-compose -f compose.local.yaml up -d
 - MySQL 8.0 (포트: 3306, 데이터베이스: `datagsm`)
 - Redis 7-alpine (포트: 6379)
 
+테이블은 서버가 처음 뜰 때 Flyway가 `datagsm-common/src/main/resources/db/migration/`의 마이그레이션으로 만듭니다. Flyway 도입 전에 만든 로컬 DB가 있으면 `Found non-empty schema(s) ... but no schema history table` 오류로 기동이 멈춥니다. 이때는 아래 명령으로 볼륨을 지우고 다시 띄웁니다(Redis 데이터도 함께 지워집니다).
+
+```bash
+docker-compose -f compose.local.yaml down -v
+docker-compose -f compose.local.yaml up -d
+```
+
 2. **환경 변수 설정**
 
 필요한 환경 변수를 설정합니다:

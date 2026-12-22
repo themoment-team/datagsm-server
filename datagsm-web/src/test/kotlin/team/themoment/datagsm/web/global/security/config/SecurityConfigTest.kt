@@ -133,6 +133,39 @@ class SecurityConfigTest :
                         responseOf("DELETE", "/v1/auth/api-keys/my", null).status shouldBe HttpStatus.UNAUTHORIZED.value()
                     }
                 }
+
+                context("내 프로젝트 삭제를 신청하면") {
+                    val path = "/v1/students/me/projects/1/deletion-requests"
+
+                    it("로그인한 일반 사용자의 요청을 통과시킨다") {
+                        responseOf("POST", path, AccountRole.USER).status shouldBe HttpStatus.OK.value()
+                    }
+
+                    it("로그인하지 않은 사용자의 요청을 거부한다") {
+                        responseOf("POST", path, null).status shouldBe HttpStatus.UNAUTHORIZED.value()
+                    }
+                }
+
+                context("프로젝트 삭제 신청을 심사하면") {
+                    val path = "/v1/projects/deletion-requests/1/accept"
+
+                    it("일반 사용자의 요청을 거부한다") {
+                        responseOf("POST", path, AccountRole.USER).status shouldBe HttpStatus.FORBIDDEN.value()
+                    }
+
+                    it("관리자의 요청을 통과시킨다") {
+                        responseOf("POST", path, AccountRole.ADMIN).status shouldBe HttpStatus.OK.value()
+                    }
+                }
+
+                context("내 프로젝트 삭제 신청 권한을 양도하면") {
+                    val path = "/v1/students/me/projects/1/deletion-permission/transfer"
+
+                    it("로그인한 일반 사용자의 요청을 통과시키고 미인증 요청을 거부한다") {
+                        responseOf("POST", path, AccountRole.USER).status shouldBe HttpStatus.OK.value()
+                        responseOf("POST", path, null).status shouldBe HttpStatus.UNAUTHORIZED.value()
+                    }
+                }
             }
         }
     })

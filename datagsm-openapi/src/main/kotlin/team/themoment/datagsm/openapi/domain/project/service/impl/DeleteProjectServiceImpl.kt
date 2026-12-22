@@ -1,7 +1,6 @@
 package team.themoment.datagsm.openapi.domain.project.service.impl
 
 import org.springframework.context.ApplicationEventPublisher
-import org.springframework.data.repository.findByIdOrNull
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -14,6 +13,7 @@ import team.themoment.datagsm.common.domain.event.dto.payload.EventStudentRef
 import team.themoment.datagsm.common.domain.event.dto.payload.ProjectEventObject
 import team.themoment.datagsm.common.domain.event.entity.constant.EventType
 import team.themoment.datagsm.common.domain.project.entity.ProjectJpaEntity
+import team.themoment.datagsm.common.domain.project.repository.ProjectDeletionRequestJpaRepository
 import team.themoment.datagsm.common.domain.project.repository.ProjectEditRequestJpaRepository
 import team.themoment.datagsm.common.domain.project.repository.ProjectJpaRepository
 import team.themoment.datagsm.common.domain.project.toOrderedSet
@@ -25,13 +25,18 @@ class DeleteProjectServiceImpl(
     private val projectJpaRepository: ProjectJpaRepository,
     private val projectEditRequestJpaRepository: ProjectEditRequestJpaRepository,
     private val applicationEventPublisher: ApplicationEventPublisher,
+    private val projectDeletionRequestJpaRepository: ProjectDeletionRequestJpaRepository,
 ) : DeleteProjectService {
     @Transactional
     override fun execute(projectId: Long) {
         val project =
             projectJpaRepository
-                .findByIdOrNull(projectId)
+                .findByIdForUpdate(projectId)
                 ?: throw ExpectedException("프로젝트를 찾을 수 없습니다.", HttpStatus.NOT_FOUND)
+
+        if (projectDeletionRequestJpaRepository.existsByPendingProjectId(projectId)) {
+            throw ExpectedException("대기 중인 프로젝트 삭제 신청을 먼저 처리해야 합니다.", HttpStatus.CONFLICT)
+        }
 
         val oldObj = generateProjectEventObject(project)
 

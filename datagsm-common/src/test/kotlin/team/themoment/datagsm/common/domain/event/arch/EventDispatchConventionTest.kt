@@ -108,6 +108,9 @@ class EventDispatchConventionTest :
                         "ApplyProjectServiceImpl" to "승인 전 신청 스냅샷만 저장하므로 공식 프로젝트 데이터가 바뀌지 않음",
                         "ApplyProjectModificationServiceImpl" to "승인 전 신청 스냅샷만 저장하므로 공식 프로젝트 데이터가 바뀌지 않음",
                         "RejectProjectRequestServiceImpl" to "거절은 신청 상태만 바꾸고 공식 프로젝트 데이터를 건드리지 않음",
+                        "ApplyProjectDeletionServiceImpl" to "승인 전 삭제 신청만 저장하므로 공식 프로젝트 데이터가 바뀌지 않음",
+                        "ReviewProjectDeletionRequestServiceImpl" to "승인 시 기존 삭제 서비스가 프로젝트 삭제 및 이벤트 발행을 처리함",
+                        "TransferProjectDeletionPermissionServiceImpl" to "삭제 신청 권한만 변경하며 프로젝트 변경 이벤트의 필드는 바뀌지 않음",
                     ),
             )
 

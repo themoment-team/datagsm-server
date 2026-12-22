@@ -47,7 +47,15 @@ class CreateHarnessConfigPullRequestServiceImpl(
         val token = context.installationToken
 
         val target = harnessGithubAccessor.loadTargetConfig(context, reqDto.baseBranch)
-        val change = HarnessConfigChangePlanner.plan(context.manifest, target.config, reqDto.selectedItemIds, reqDto.enabled)
+        val change =
+            HarnessConfigChangePlanner.plan(
+                context.manifest,
+                target.config,
+                selectedItemIds = reqDto.selectedItemIds,
+                enabled = reqDto.enabled,
+                groups = reqDto.groups,
+                knownGroups = context.config.groups.orEmpty(),
+            )
         if (!change.changed) {
             throw ExpectedException("변경된 동기화 설정이 없습니다.", HttpStatus.BAD_REQUEST)
         }
@@ -124,6 +132,15 @@ class CreateHarnessConfigPullRequestServiceImpl(
             buildList {
                 if (change.config.enabled != target.config.enabled) {
                     add(if (change.config.enabled) "- 동기화 켜기" else "- 동기화 끄기")
+                }
+                change.config.groups?.takeIf { it != target.config.groups }?.let { groups ->
+                    add(
+                        if (groups.isEmpty()) {
+                            "- 자동으로 받는 그룹: 없음 (고른 항목만 받음)"
+                        } else {
+                            "- 자동으로 받는 그룹: ${groups.joinToString { "`$it`" }} (해제한 항목은 계속 받지 않음)"
+                        },
+                    )
                 }
                 change.addedItemIds.forEach { add("- 추가: `$it`") }
                 change.removedItemIds.forEach { add("- 제거: `$it`") }

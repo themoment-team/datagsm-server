@@ -13,18 +13,36 @@ class QueryHarnessRepositoryServiceImpl(
     private val harnessGithubAccessor: HarnessGithubAccessor,
 ) : QueryHarnessRepositoryService {
     override fun execute(): HarnessRepositoryListResDto {
-        val repositories =
-            harnessRepositoryResolver.findMyRepositories().map { myRepository ->
+        val myRepositories = harnessRepositoryResolver.findMyRepositories()
+        val githubRepositories =
+            myRepositories.github.map { myRepository ->
                 val repository = myRepository.repository
+                val installationId = harnessGithubAccessor.findInstallationId(repository)
                 HarnessRepositoryResDto(
                     owner = repository.owner,
                     repo = repository.repo,
                     fullName = repository.fullName,
                     url = "https://github.com/${repository.fullName}",
-                    installed = harnessGithubAccessor.findInstallationId(repository) != null,
+                    supported = true,
+                    installed = installationId != null,
+                    enabled = installationId?.let { harnessGithubAccessor.findSyncEnabled(repository, it) },
                     projects = myRepository.projects,
                 )
             }
+        val unsupportedRepositories =
+            myRepositories.unsupported.map { unsupported ->
+                HarnessRepositoryResDto(
+                    owner = null,
+                    repo = null,
+                    fullName = null,
+                    url = unsupported.url,
+                    supported = false,
+                    installed = false,
+                    enabled = null,
+                    projects = unsupported.projects,
+                )
+            }
+        val repositories = githubRepositories + unsupportedRepositories
         return HarnessRepositoryListResDto(totalElements = repositories.size, repositories = repositories)
     }
 }

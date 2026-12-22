@@ -4,6 +4,10 @@ services:
       context: ./datagsm-web
       dockerfile: prod.dockerfile
     container_name: datagsm-web-prod
+    environment:
+      OAUTH_AUTHORIZATION_HEALTH_CHECK_URL: http://datagsm-oauth-authorization:8081/v1/health
+      OPENAPI_HEALTH_CHECK_URL: http://datagsm-openapi:8082/v1/health
+      OAUTH_USERINFO_HEALTH_CHECK_URL: http://datagsm-oauth-userinfo:8083/v1/health
     ports:
       - "8080:8080"
     restart: unless-stopped

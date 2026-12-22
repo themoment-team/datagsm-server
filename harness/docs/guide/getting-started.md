@@ -6,7 +6,7 @@ order: 10
 
 # AI Harness 가이드
 
-GitHub App이 설치된 레포는 Claude, Codex, Gemini 설정을 동기화받습니다. `.harness/sync.yml`로 받을 항목을 선택할 수 있습니다.
+DataGSM 프로젝트에 등록되고 GitHub App이 설치된 레포는 Claude, Codex, Gemini 설정을 동기화받습니다. `.harness/sync.yml`로 받을 항목을 선택할 수 있습니다.
 
 ## 빠른 시작
 

@@ -1,16 +1,31 @@
 package team.themoment.datagsm.web.domain.harness.mapper
 
 import team.themoment.datagsm.common.domain.harness.constant.HarnessPullRequestState
+import team.themoment.datagsm.common.domain.harness.constant.HarnessSyncRunState
 import team.themoment.datagsm.common.domain.harness.dto.response.HarnessItemResDto
 import team.themoment.datagsm.common.domain.harness.dto.response.HarnessPullRequestResDto
 import team.themoment.datagsm.common.domain.harness.dto.response.HarnessSyncConfigResDto
+import team.themoment.datagsm.common.domain.harness.dto.response.HarnessSyncRunResDto
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessManifest
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessSyncConfig
 import team.themoment.datagsm.web.domain.harness.dto.internal.HarnessSyncOverride
 import team.themoment.datagsm.web.domain.harness.util.HarnessSelectionResolver
 import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubPullRequestApiResponse
+import team.themoment.datagsm.web.global.thirdparty.github.dto.GithubWorkflowRunApiResponse
 
 object HarnessResponseMapper {
+    fun toSyncRun(run: GithubWorkflowRunApiResponse): HarnessSyncRunResDto =
+        HarnessSyncRunResDto(
+            requestedAt = run.createdAt,
+            state =
+                when {
+                    run.status != "completed" -> HarnessSyncRunState.IN_PROGRESS
+                    run.conclusion == "success" -> HarnessSyncRunState.SUCCEEDED
+                    else -> HarnessSyncRunState.FAILED
+                },
+            url = run.htmlUrl,
+        )
+
     fun toPullRequest(pullRequest: GithubPullRequestApiResponse): HarnessPullRequestResDto =
         HarnessPullRequestResDto(
             number = pullRequest.number,

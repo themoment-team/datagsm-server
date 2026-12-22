@@ -94,6 +94,12 @@ class HarnessYamlParserTest :
                     }
                 }
 
+                context("enabled 키만 있고 값이 비어 있으면") {
+                    it("동기화 엔진처럼 꺼진 것으로 읽어야 한다") {
+                        HarnessYamlParser.parseSyncConfig("enabled:\n").enabled shouldBe false
+                    }
+                }
+
                 context("모든 키가 있는 설정이면") {
                     it("값을 그대로 읽어야 한다") {
                         val source =

@@ -22,7 +22,7 @@ spring:
       database: 0
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: true
     properties:
       hibernate:
@@ -30,6 +30,11 @@ spring:
         dialect: org.hibernate.dialect.MySQLDialect
         default_batch_fetch_size: 100
     open-in-view: false
+  task:
+    scheduling:
+      pool:
+        # 집계나 정리가 오래 걸려도 1분마다 하는 서버 상태 확인이 밀리지 않게 한다
+        size: 2
   http:
     clients:
       # GitHub API처럼 Boot가 만든 RestClient.Builder로 호출하는 외부 요청이 응답 없이 스레드를 붙잡지 않게 한다
@@ -39,6 +44,8 @@ spring:
     discord:
       webhook:
         url: ${DISCORD_EMERGENCY_ALERT_CHANNEL_WEBHOOK}
+        request-url: ${DISCORD_REQUEST_ALERT_CHANNEL_WEBHOOK:}
+        admin-base-url: ${DISCORD_ADMIN_REVIEW_BASE_URL:}
   security:
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS}
@@ -78,6 +85,16 @@ harness:
   github-app:
     id: ${HARNESS_APP_ID:}
     private-key: ${HARNESS_APP_PRIVATE_KEY:}
+  sync-targets:
+    token: ${HARNESS_SYNC_TARGETS_TOKEN:}
+server-status:
+  health-check:
+    timeout: 3s
+    urls:
+      web: ${WEB_HEALTH_CHECK_URL:http://localhost:8080/v1/health}
+      oauth-authorization: ${OAUTH_AUTHORIZATION_HEALTH_CHECK_URL:http://localhost:8081/v1/health}
+      openapi: ${OPENAPI_HEALTH_CHECK_URL:http://localhost:8082/v1/health}
+      oauth-userinfo: ${OAUTH_USERINFO_HEALTH_CHECK_URL:http://localhost:8083/v1/health}
 storage:
   project-icon:
     bucket: ${PROJECT_ICON_BUCKET:datagsm-assets}
@@ -117,3 +134,15 @@ disender:
   webhook-url: ${DISENDER_WEBHOOK_URL:}
 logging:
   config: classpath:logback-spring.xml
+---
+# 이력 테이블 없이 이미 테이블이 있는 stage·prod DB만 V1(stage 스키마)으로 표시한다.
+# 로컬은 baseline하지 않아, 엔티티로 만들어진 기존 DB가 V1과 다른 채로 표시되지 않고 기동 시 멈춘다.
+spring:
+  config:
+    activate:
+      on-profile:
+        - stage
+        - prod
+  flyway:
+    baseline-on-migrate: true
+    baseline-version: 1

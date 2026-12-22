@@ -151,7 +151,7 @@ class ProjectController(
 
     @Operation(
         summary = "프로젝트 삭제",
-        description = "프로젝트와 해당 프로젝트를 참조하는 신청 이력을 함께 삭제합니다. (필요 scope: project:write)",
+        description = "프로젝트와 연결된 수정 신청 이력을 삭제합니다. 대기 중인 삭제 신청은 관리자 심사에서 처리합니다. (필요 scope: project:write)",
     )
     @ApiResponses(
         value = [
@@ -159,6 +159,7 @@ class ProjectController(
             ApiResponse(responseCode = "401", description = "API 키가 없거나 유효하지 않음", content = [Content()]),
             ApiResponse(responseCode = "403", description = "필요한 API 키 scope가 없음", content = [Content()]),
             ApiResponse(responseCode = "404", description = "프로젝트를 찾을 수 없음", content = [Content()]),
+            ApiResponse(responseCode = "409", description = "대기 중인 삭제 신청이 있음", content = [Content()]),
             ApiResponse(responseCode = "429", description = "API 키 요청 제한 초과", content = [Content()]),
         ],
     )

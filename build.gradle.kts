@@ -77,6 +77,13 @@ subprojects {
                 languageVersion = JavaLanguageVersion.of(25)
             }
         }
+
+        // Set<@URL String>처럼 타입 인자에 붙인 검증 어노테이션은 이 옵션이 있어야 바이트코드에 남아 Bean Validation이 읽는다.
+        tasks.withType<KotlinCompile>().configureEach {
+            compilerOptions {
+                freeCompilerArgs.add("-Xemit-jvm-type-annotations")
+            }
+        }
     }
 
     if (!isSharedModule) {
