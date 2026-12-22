@@ -21,7 +21,6 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.multipart.MultipartFile
-import team.themoment.datagsm.common.domain.student.dto.request.BatchOperationReqDto
 import team.themoment.datagsm.common.domain.student.dto.request.CreateStudentReqDto
 import team.themoment.datagsm.common.domain.student.dto.request.QueryStudentReqDto
 import team.themoment.datagsm.common.domain.student.dto.request.RequestStudentDataEditReqDto
@@ -33,7 +32,6 @@ import team.themoment.datagsm.common.domain.student.dto.response.StudentListResD
 import team.themoment.datagsm.common.domain.student.dto.response.StudentResDto
 import team.themoment.datagsm.web.domain.student.dto.request.UpdateMyGithubIdReqDto
 import team.themoment.datagsm.web.domain.student.dto.request.UpdateMySpecialtyReqDto
-import team.themoment.datagsm.web.domain.student.service.BatchOperationService
 import team.themoment.datagsm.web.domain.student.service.CreateStudentExcelService
 import team.themoment.datagsm.web.domain.student.service.CreateStudentService
 import team.themoment.datagsm.web.domain.student.service.GraduateStudentService
@@ -61,7 +59,6 @@ class StudentController(
     private val graduateThirdGradeStudentsService: GraduateThirdGradeStudentsService,
     private val withdrawStudentService: WithdrawStudentService,
     private val modifyStudentStatusService: ModifyStudentStatusService,
-    private val batchOperationService: BatchOperationService,
     private val modifyMySpecialtyService: ModifyMySpecialtyService,
     private val modifyMyGithubIdService: ModifyMyGithubIdService,
     private val requestStudentDataEditService: RequestStudentDataEditService,
@@ -270,25 +267,6 @@ class StudentController(
     ) {
         modifyStudentStatusService.execute(studentId, reqDto)
     }
-
-    @Operation(
-        summary = "학생 일괄 작업",
-        description =
-            "GRADUATE 작업만 지원하며 filter 또는 grade를 생략하면 3학년을 처리합니다. 학과·학번·기숙사·소속 동아리를 초기화하지만 " +
-                "전공(specialty)과 동아리 대표 지정은 유지합니다. 학년 범위 검증은 없습니다. (ADMIN, ROOT 권한 필요)",
-    )
-    @ApiResponses(
-        value = [
-            ApiResponse(responseCode = "401", description = "인증 정보가 없거나 유효하지 않음", content = [Content()]),
-            ApiResponse(responseCode = "200", description = "일괄 작업 성공"),
-            ApiResponse(responseCode = "403", description = "ADMIN, ROOT 권한이 없음", content = [Content()]),
-            ApiResponse(responseCode = "400", description = "잘못된 요청", content = [Content()]),
-        ],
-    )
-    @PostMapping("/batch-operations")
-    fun batchOperation(
-        @RequestBody @Valid reqDto: BatchOperationReqDto,
-    ): GraduateStudentResDto = batchOperationService.execute(reqDto)
 
     @Operation(summary = "내 전공 수정", description = "로그인한 학생 본인의 전공을 수정합니다.")
     @ApiResponses(
