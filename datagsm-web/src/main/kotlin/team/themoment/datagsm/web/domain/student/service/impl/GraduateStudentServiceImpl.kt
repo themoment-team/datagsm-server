@@ -5,7 +5,6 @@ import org.springframework.data.repository.findByIdOrNull
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import team.themoment.datagsm.common.domain.club.repository.ClubJpaRepository
 import team.themoment.datagsm.common.domain.event.dto.internal.EventDispatchRequested
 import team.themoment.datagsm.common.domain.event.dto.payload.EventChangeItem
 import team.themoment.datagsm.common.domain.event.dto.payload.EventChangedData
@@ -15,12 +14,13 @@ import team.themoment.datagsm.common.domain.student.entity.StudentJpaEntity
 import team.themoment.datagsm.common.domain.student.entity.constant.StudentRole
 import team.themoment.datagsm.common.domain.student.repository.StudentJpaRepository
 import team.themoment.datagsm.web.domain.student.service.GraduateStudentService
+import team.themoment.datagsm.web.domain.student.support.StudentEnrollmentTerminator
 import team.themoment.sdk.exception.ExpectedException
 
 @Service
 class GraduateStudentServiceImpl(
     private val studentJpaRepository: StudentJpaRepository,
-    private val clubJpaRepository: ClubJpaRepository,
+    private val studentEnrollmentTerminator: StudentEnrollmentTerminator,
     private val applicationEventPublisher: ApplicationEventPublisher,
 ) : GraduateStudentService {
     @Transactional
@@ -29,17 +29,9 @@ class GraduateStudentServiceImpl(
             studentJpaRepository.findByIdOrNull(studentId)
                 ?: throw ExpectedException("학생을 찾을 수 없습니다.", HttpStatus.NOT_FOUND)
 
-        clubJpaRepository.findAllByLeader(student).forEach { it.leader = null }
-
         val old = generateStudentEventObject(student)
 
-        student.role = StudentRole.GRADUATE
-        student.major = null
-        student.specialty = null
-        student.studentNumber = null
-        student.dormitoryRoomNumber = null
-        student.majorClub = null
-        student.autonomousClub = null
+        studentEnrollmentTerminator.terminate(listOf(student), StudentRole.GRADUATE)
 
         val new = generateStudentEventObject(student)
         applicationEventPublisher.publishEvent(

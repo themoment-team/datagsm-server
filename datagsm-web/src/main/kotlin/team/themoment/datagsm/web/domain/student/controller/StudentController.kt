@@ -214,7 +214,7 @@ class StudentController(
 
     @Operation(
         summary = "모든 3학년 학생 졸업 처리",
-        description = "모든 3학년 학생을 졸업생으로 전환하고 학과·전공(specialty)·학번·기숙사·소속 동아리를 초기화합니다. 동아리 대표 지정은 해제하지 않습니다. (ADMIN, ROOT 권한 필요)",
+        description = "모든 3학년 학생을 졸업생으로 전환하고 학과·전공(specialty)·학번·기숙사·소속 동아리를 초기화하며 동아리 대표 지정도 해제합니다. (ADMIN, ROOT 권한 필요)",
     )
     @ApiResponses(
         value = [
@@ -248,8 +248,8 @@ class StudentController(
     @Operation(
         summary = "학생 상태 변경",
         description =
-            "학생 역할을 변경합니다. GRADUATE/WITHDRAWN이면 학과·학번·기숙사·소속 동아리를 초기화하고 동아리 대표를 해제하되 " +
-                "전공(specialty)은 유지합니다. 재학생 역할로 변경할 때는 역할만 바뀝니다. (ADMIN, ROOT 권한 필요)",
+            "학생 역할을 변경합니다. GRADUATE/WITHDRAWN이면 학과·전공(specialty)·학번·기숙사·소속 동아리를 초기화하고 " +
+                "동아리 대표 지정도 해제합니다. 재학생 역할로 변경할 때는 역할만 바뀝니다. (ADMIN, ROOT 권한 필요)",
     )
     @ApiResponses(
         value = [

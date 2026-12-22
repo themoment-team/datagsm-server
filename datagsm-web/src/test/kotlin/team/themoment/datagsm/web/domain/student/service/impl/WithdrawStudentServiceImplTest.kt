@@ -18,6 +18,7 @@ import team.themoment.datagsm.common.domain.student.entity.constant.Major
 import team.themoment.datagsm.common.domain.student.entity.constant.Sex
 import team.themoment.datagsm.common.domain.student.entity.constant.StudentRole
 import team.themoment.datagsm.common.domain.student.repository.StudentJpaRepository
+import team.themoment.datagsm.web.domain.student.support.StudentEnrollmentTerminator
 import team.themoment.sdk.exception.ExpectedException
 import java.util.Optional
 
@@ -26,7 +27,12 @@ class WithdrawStudentServiceImplTest :
         val studentJpaRepository = mockk<StudentJpaRepository>()
         val clubJpaRepository = mockk<ClubJpaRepository>()
         val applicationEventPublisher = mockk<ApplicationEventPublisher>()
-        val withdrawStudentService = WithdrawStudentServiceImpl(studentJpaRepository, clubJpaRepository, applicationEventPublisher)
+        val withdrawStudentService =
+            WithdrawStudentServiceImpl(
+                studentJpaRepository,
+                StudentEnrollmentTerminator(clubJpaRepository),
+                applicationEventPublisher,
+            )
 
         Given("일반 학생이 존재하는 경우") {
             val studentId = 1L
@@ -43,11 +49,13 @@ class WithdrawStudentServiceImplTest :
                     dormitoryRoomNumber = DormitoryRoomNumber(301)
                     majorClub = mockClub
                     autonomousClub = mockClub
+                    specialty = "백엔드"
                 }
+            val ledClub = ClubJpaEntity().apply { leader = student }
 
             every { mockClub.name } returns "동아리"
             every { studentJpaRepository.findById(studentId) } returns Optional.of(student)
-            every { clubJpaRepository.findAllByLeader(student) } returns emptyList()
+            every { clubJpaRepository.findAllByLeaderIn(listOf(student)) } returns listOf(ledClub)
             justRun { applicationEventPublisher.publishEvent(any<EventDispatchRequested>()) }
 
             When("해당 학생을 자퇴 처리하면") {
@@ -60,6 +68,11 @@ class WithdrawStudentServiceImplTest :
                     student.dormitoryRoomNumber shouldBe null
                     student.majorClub shouldBe null
                     student.autonomousClub shouldBe null
+                }
+
+                Then("전공이 초기화되고 동아리 부장직이 해제된다") {
+                    student.specialty shouldBe null
+                    ledClub.leader shouldBe null
                 }
 
                 Then("Repository의 findById가 호출된다") {
