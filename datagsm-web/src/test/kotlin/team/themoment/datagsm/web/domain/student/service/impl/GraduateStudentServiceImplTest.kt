@@ -9,6 +9,8 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.springframework.context.ApplicationEventPublisher
 import team.themoment.datagsm.common.domain.club.entity.ClubJpaEntity
+import team.themoment.datagsm.common.domain.club.entity.constant.ClubStatus
+import team.themoment.datagsm.common.domain.club.entity.constant.ClubType
 import team.themoment.datagsm.common.domain.club.repository.ClubJpaRepository
 import team.themoment.datagsm.common.domain.event.dto.internal.EventDispatchRequested
 import team.themoment.datagsm.common.domain.student.entity.DormitoryRoomNumber
@@ -30,7 +32,7 @@ class GraduateStudentServiceImplTest :
         val graduateStudentService =
             GraduateStudentServiceImpl(
                 studentJpaRepository,
-                StudentEnrollmentTerminator(clubJpaRepository),
+                StudentEnrollmentTerminator(studentJpaRepository, clubJpaRepository, applicationEventPublisher),
                 applicationEventPublisher,
             )
 
@@ -48,10 +50,19 @@ class GraduateStudentServiceImplTest :
                     dormitoryRoomNumber = DormitoryRoomNumber(301)
                     specialty = "백엔드"
                 }
-            val ledClub = ClubJpaEntity().apply { leader = student }
+            val ledClub =
+                ClubJpaEntity().apply {
+                    id = 1L
+                    name = "동아리1"
+                    type = ClubType.MAJOR_CLUB
+                    status = ClubStatus.ACTIVE
+                    leader = student
+                }
 
             every { studentJpaRepository.findById(studentId) } returns Optional.of(student)
             every { clubJpaRepository.findAllByLeaderIn(listOf(student)) } returns listOf(ledClub)
+            every { studentJpaRepository.findByMajorClubIn(any()) } returns emptyList()
+            every { studentJpaRepository.findByAutonomousClubIn(any()) } returns emptyList()
             justRun { applicationEventPublisher.publishEvent(any<EventDispatchRequested>()) }
 
             When("해당 학생을 졸업 처리하면") {

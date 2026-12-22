@@ -10,6 +10,8 @@ import io.mockk.mockk
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.repository.findByIdOrNull
 import team.themoment.datagsm.common.domain.club.entity.ClubJpaEntity
+import team.themoment.datagsm.common.domain.club.entity.constant.ClubStatus
+import team.themoment.datagsm.common.domain.club.entity.constant.ClubType
 import team.themoment.datagsm.common.domain.club.repository.ClubJpaRepository
 import team.themoment.datagsm.common.domain.event.dto.internal.EventDispatchRequested
 import team.themoment.datagsm.common.domain.student.dto.request.UpdateStudentStatusReqDto
@@ -28,7 +30,7 @@ class ModifyStudentStatusServiceImplTest :
         val service =
             ModifyStudentStatusServiceImpl(
                 studentJpaRepository,
-                StudentEnrollmentTerminator(clubJpaRepository),
+                StudentEnrollmentTerminator(studentJpaRepository, clubJpaRepository, applicationEventPublisher),
                 applicationEventPublisher,
             )
 
@@ -61,11 +63,20 @@ class ModifyStudentStatusServiceImplTest :
                     role = StudentRole.GENERAL_STUDENT
                     specialty = "백엔드"
                 }
-            val ledClub = ClubJpaEntity().apply { leader = student }
+            val ledClub =
+                ClubJpaEntity().apply {
+                    id = 1L
+                    name = "동아리1"
+                    type = ClubType.MAJOR_CLUB
+                    status = ClubStatus.ACTIVE
+                    leader = student
+                }
             val reqDto = UpdateStudentStatusReqDto(status = StudentRole.GRADUATE)
 
             every { studentJpaRepository.findByIdOrNull(studentId) } returns student
             every { clubJpaRepository.findAllByLeaderIn(listOf(student)) } returns listOf(ledClub)
+            every { studentJpaRepository.findByMajorClubIn(any()) } returns emptyList()
+            every { studentJpaRepository.findByAutonomousClubIn(any()) } returns emptyList()
             justRun { applicationEventPublisher.publishEvent(any<EventDispatchRequested>()) }
 
             When("상태 변경을 요청하면") {
@@ -98,11 +109,20 @@ class ModifyStudentStatusServiceImplTest :
                     role = StudentRole.GENERAL_STUDENT
                     specialty = "백엔드"
                 }
-            val ledClub = ClubJpaEntity().apply { leader = student }
+            val ledClub =
+                ClubJpaEntity().apply {
+                    id = 1L
+                    name = "동아리1"
+                    type = ClubType.MAJOR_CLUB
+                    status = ClubStatus.ACTIVE
+                    leader = student
+                }
             val reqDto = UpdateStudentStatusReqDto(status = StudentRole.WITHDRAWN)
 
             every { studentJpaRepository.findByIdOrNull(studentId) } returns student
             every { clubJpaRepository.findAllByLeaderIn(listOf(student)) } returns listOf(ledClub)
+            every { studentJpaRepository.findByMajorClubIn(any()) } returns emptyList()
+            every { studentJpaRepository.findByAutonomousClubIn(any()) } returns emptyList()
             justRun { applicationEventPublisher.publishEvent(any<EventDispatchRequested>()) }
 
             When("상태 변경을 요청하면") {

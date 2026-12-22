@@ -9,6 +9,8 @@ import io.mockk.slot
 import io.mockk.verify
 import org.springframework.context.ApplicationEventPublisher
 import team.themoment.datagsm.common.domain.club.entity.ClubJpaEntity
+import team.themoment.datagsm.common.domain.club.entity.constant.ClubStatus
+import team.themoment.datagsm.common.domain.club.entity.constant.ClubType
 import team.themoment.datagsm.common.domain.club.repository.ClubJpaRepository
 import team.themoment.datagsm.common.domain.event.dto.internal.EventDispatchRequested
 import team.themoment.datagsm.common.domain.event.dto.payload.EventChangedData
@@ -31,7 +33,7 @@ class GraduateThirdGradeStudentsServiceImplTest :
         val graduateThirdGradeStudentsService =
             GraduateThirdGradeStudentsServiceImpl(
                 studentJpaRepository,
-                StudentEnrollmentTerminator(clubJpaRepository),
+                StudentEnrollmentTerminator(studentJpaRepository, clubJpaRepository, applicationEventPublisher),
                 applicationEventPublisher,
             )
 
@@ -74,12 +76,28 @@ class GraduateThirdGradeStudentsServiceImplTest :
                 }
 
             val thirdGradeStudents = listOf(student1, student2, student3)
-            val club1 = ClubJpaEntity().apply { leader = student1 }
-            val club2 = ClubJpaEntity().apply { leader = student2 }
+            val club1 =
+                ClubJpaEntity().apply {
+                    id = 1L
+                    name = "동아리1"
+                    type = ClubType.MAJOR_CLUB
+                    status = ClubStatus.ACTIVE
+                    leader = student1
+                }
+            val club2 =
+                ClubJpaEntity().apply {
+                    id = 2L
+                    name = "동아리2"
+                    type = ClubType.MAJOR_CLUB
+                    status = ClubStatus.ACTIVE
+                    leader = student2
+                }
 
             val eventSlot = slot<EventDispatchRequested>()
             every { studentJpaRepository.findStudentsByGrade(3) } returns thirdGradeStudents
             every { clubJpaRepository.findAllByLeaderIn(thirdGradeStudents) } returns listOf(club1, club2)
+            every { studentJpaRepository.findByMajorClubIn(any()) } returns emptyList()
+            every { studentJpaRepository.findByAutonomousClubIn(any()) } returns emptyList()
             justRun { applicationEventPublisher.publishEvent(capture(eventSlot)) }
 
             When("모든 3학년 학생을 졸업 처리하면") {
