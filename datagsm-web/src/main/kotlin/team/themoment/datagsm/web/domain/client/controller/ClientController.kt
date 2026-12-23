@@ -96,11 +96,15 @@ class ClientController(
         @Valid @ModelAttribute queryReq: SearchClientReqDto,
     ): ClientListResDto = searchClientService.execute(queryReq)
 
-    @Operation(summary = "클라이언트 생성", description = "새로운 OAuth 클라이언트를 생성합니다.")
+    @Operation(summary = "클라이언트 생성", description = "새로운 OAuth 클라이언트를 생성합니다. 계정당 최대 50개까지 생성할 수 있습니다.")
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "생성 성공"),
-            ApiResponse(responseCode = "400", description = "잘못된 요청 (검증 실패)", content = [Content()]),
+            ApiResponse(
+                responseCode = "400",
+                description = "잘못된 요청 (검증 실패, 허용되지 않는 OAuth 권한 포함 또는 계정당 생성 개수 상한 도달)",
+                content = [Content()],
+            ),
             ApiResponse(responseCode = "401", description = "인증되지 않은 요청", content = [Content()]),
         ],
     )
