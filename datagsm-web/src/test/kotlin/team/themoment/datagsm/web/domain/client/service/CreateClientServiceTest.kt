@@ -47,6 +47,10 @@ class CreateClientServiceTest :
                 }
             }
 
+        beforeEach {
+            every { mockClientJpaRepository.countByAccount(any()) } returns 0L
+        }
+
         afterEach {
             clearAllMocks()
         }
@@ -92,6 +96,47 @@ class CreateClientServiceTest :
                         verify(exactly = 1) { mockCurrentUserProvider.getCurrentAccount() }
                         verify(exactly = 1) { mockPasswordEncoder.encode(any()) }
                         verify(exactly = 1) { mockClientJpaRepository.save(any()) }
+                    }
+                }
+
+                context("계정의 클라이언트 개수가 상한과 관련될 때") {
+                    val reqDto =
+                        CreateClientReqDto(
+                            clientName = "Limit Client",
+                            serviceName = "상한 테스트 서비스",
+                            scopes = setOf("self:read"),
+                            redirectUrls = emptySet(),
+                        )
+
+                    beforeEach {
+                        every { mockOAuthScopeJpaRepository.findAllByApplicationIdIn(any()) } returns buildScopeList("self:read")
+                        every { mockCurrentUserProvider.getCurrentAccount() } returns mockAccount
+                        every { mockPasswordEncoder.encode(any()) } returns "encoded_secret"
+                        every { mockClientJpaRepository.save(any()) } answers { firstArg<ClientJpaEntity>() }
+                    }
+
+                    it("이미 49개가 있으면 50번째 클라이언트를 생성해야 한다") {
+                        every { mockClientJpaRepository.countByAccount(mockAccount) } returns 49L
+
+                        createClientService.execute(reqDto)
+
+                        verify(exactly = 1) { mockClientJpaRepository.save(any()) }
+                    }
+
+                    listOf(50L, 51L).forEach { count ->
+                        it("이미 ${count}개가 있으면 저장하지 않고 400 BAD_REQUEST 예외가 발생해야 한다") {
+                            every { mockClientJpaRepository.countByAccount(mockAccount) } returns count
+
+                            val exception =
+                                shouldThrow<ExpectedException> {
+                                    createClientService.execute(reqDto)
+                                }
+
+                            exception.statusCode shouldBe HttpStatus.BAD_REQUEST
+                            exception.message shouldBe "클라이언트는 최대 50개까지 등록할 수 있습니다."
+
+                            verify(exactly = 0) { mockClientJpaRepository.save(any()) }
+                        }
                     }
                 }
 

@@ -13,6 +13,8 @@ import team.themoment.datagsm.common.domain.client.repository.custom.ClientJpaCu
 interface ClientJpaRepository :
     JpaRepository<ClientJpaEntity, String>,
     ClientJpaCustomRepository {
+    fun countByAccount(account: AccountJpaEntity): Long
+
     fun deleteAllByAccount(account: AccountJpaEntity)
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
