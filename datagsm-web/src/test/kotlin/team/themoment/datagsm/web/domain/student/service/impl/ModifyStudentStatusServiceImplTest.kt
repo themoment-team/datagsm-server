@@ -9,6 +9,9 @@ import io.mockk.justRun
 import io.mockk.mockk
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.repository.findByIdOrNull
+import team.themoment.datagsm.common.domain.club.entity.ClubJpaEntity
+import team.themoment.datagsm.common.domain.club.entity.constant.ClubStatus
+import team.themoment.datagsm.common.domain.club.entity.constant.ClubType
 import team.themoment.datagsm.common.domain.club.repository.ClubJpaRepository
 import team.themoment.datagsm.common.domain.event.dto.internal.EventDispatchRequested
 import team.themoment.datagsm.common.domain.student.dto.request.UpdateStudentStatusReqDto
@@ -16,6 +19,7 @@ import team.themoment.datagsm.common.domain.student.entity.StudentJpaEntity
 import team.themoment.datagsm.common.domain.student.entity.constant.Sex
 import team.themoment.datagsm.common.domain.student.entity.constant.StudentRole
 import team.themoment.datagsm.common.domain.student.repository.StudentJpaRepository
+import team.themoment.datagsm.web.domain.student.support.StudentEnrollmentTerminator
 import team.themoment.sdk.exception.ExpectedException
 
 class ModifyStudentStatusServiceImplTest :
@@ -23,7 +27,12 @@ class ModifyStudentStatusServiceImplTest :
         val studentJpaRepository = mockk<StudentJpaRepository>()
         val clubJpaRepository = mockk<ClubJpaRepository>()
         val applicationEventPublisher = mockk<ApplicationEventPublisher>()
-        val service = ModifyStudentStatusServiceImpl(studentJpaRepository, clubJpaRepository, applicationEventPublisher)
+        val service =
+            ModifyStudentStatusServiceImpl(
+                studentJpaRepository,
+                StudentEnrollmentTerminator(studentJpaRepository, clubJpaRepository, applicationEventPublisher),
+                applicationEventPublisher,
+            )
 
         Given("존재하지 않는 학생 ID로") {
             val studentId = 999L
@@ -52,11 +61,22 @@ class ModifyStudentStatusServiceImplTest :
                     email = "hong@gsm.hs.kr"
                     sex = Sex.MAN
                     role = StudentRole.GENERAL_STUDENT
+                    specialty = "백엔드"
+                }
+            val ledClub =
+                ClubJpaEntity().apply {
+                    id = 1L
+                    name = "동아리1"
+                    type = ClubType.MAJOR_CLUB
+                    status = ClubStatus.ACTIVE
+                    leader = student
                 }
             val reqDto = UpdateStudentStatusReqDto(status = StudentRole.GRADUATE)
 
             every { studentJpaRepository.findByIdOrNull(studentId) } returns student
-            every { clubJpaRepository.findAllByLeader(student) } returns emptyList()
+            every { clubJpaRepository.findAllByLeaderIn(listOf(student)) } returns listOf(ledClub)
+            every { studentJpaRepository.findByMajorClubIn(any()) } returns emptyList()
+            every { studentJpaRepository.findByAutonomousClubIn(any()) } returns emptyList()
             justRun { applicationEventPublisher.publishEvent(any<EventDispatchRequested>()) }
 
             When("상태 변경을 요청하면") {
@@ -70,6 +90,11 @@ class ModifyStudentStatusServiceImplTest :
                     student.majorClub.shouldBeNull()
                     student.autonomousClub.shouldBeNull()
                 }
+
+                Then("전공이 초기화되고 동아리 부장직이 해제된다") {
+                    student.specialty shouldBe null
+                    ledClub.leader shouldBe null
+                }
             }
         }
 
@@ -82,11 +107,22 @@ class ModifyStudentStatusServiceImplTest :
                     email = "kim@gsm.hs.kr"
                     sex = Sex.MAN
                     role = StudentRole.GENERAL_STUDENT
+                    specialty = "백엔드"
+                }
+            val ledClub =
+                ClubJpaEntity().apply {
+                    id = 1L
+                    name = "동아리1"
+                    type = ClubType.MAJOR_CLUB
+                    status = ClubStatus.ACTIVE
+                    leader = student
                 }
             val reqDto = UpdateStudentStatusReqDto(status = StudentRole.WITHDRAWN)
 
             every { studentJpaRepository.findByIdOrNull(studentId) } returns student
-            every { clubJpaRepository.findAllByLeader(student) } returns emptyList()
+            every { clubJpaRepository.findAllByLeaderIn(listOf(student)) } returns listOf(ledClub)
+            every { studentJpaRepository.findByMajorClubIn(any()) } returns emptyList()
+            every { studentJpaRepository.findByAutonomousClubIn(any()) } returns emptyList()
             justRun { applicationEventPublisher.publishEvent(any<EventDispatchRequested>()) }
 
             When("상태 변경을 요청하면") {
@@ -97,6 +133,11 @@ class ModifyStudentStatusServiceImplTest :
                     student.major.shouldBeNull()
                     student.studentNumber.shouldBeNull()
                     student.dormitoryRoomNumber.shouldBeNull()
+                }
+
+                Then("전공이 초기화되고 동아리 부장직이 해제된다") {
+                    student.specialty shouldBe null
+                    ledClub.leader shouldBe null
                 }
             }
         }

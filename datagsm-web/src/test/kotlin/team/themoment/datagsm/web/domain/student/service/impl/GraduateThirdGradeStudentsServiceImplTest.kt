@@ -8,6 +8,10 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import org.springframework.context.ApplicationEventPublisher
+import team.themoment.datagsm.common.domain.club.entity.ClubJpaEntity
+import team.themoment.datagsm.common.domain.club.entity.constant.ClubStatus
+import team.themoment.datagsm.common.domain.club.entity.constant.ClubType
+import team.themoment.datagsm.common.domain.club.repository.ClubJpaRepository
 import team.themoment.datagsm.common.domain.event.dto.internal.EventDispatchRequested
 import team.themoment.datagsm.common.domain.event.dto.payload.EventChangedData
 import team.themoment.datagsm.common.domain.event.dto.payload.StudentEventObject
@@ -19,12 +23,19 @@ import team.themoment.datagsm.common.domain.student.entity.constant.Major
 import team.themoment.datagsm.common.domain.student.entity.constant.Sex
 import team.themoment.datagsm.common.domain.student.entity.constant.StudentRole
 import team.themoment.datagsm.common.domain.student.repository.StudentJpaRepository
+import team.themoment.datagsm.web.domain.student.support.StudentEnrollmentTerminator
 
 class GraduateThirdGradeStudentsServiceImplTest :
     BehaviorSpec({
         val studentJpaRepository = mockk<StudentJpaRepository>()
         val applicationEventPublisher = mockk<ApplicationEventPublisher>()
-        val graduateThirdGradeStudentsService = GraduateThirdGradeStudentsServiceImpl(studentJpaRepository, applicationEventPublisher)
+        val clubJpaRepository = mockk<ClubJpaRepository>()
+        val graduateThirdGradeStudentsService =
+            GraduateThirdGradeStudentsServiceImpl(
+                studentJpaRepository,
+                StudentEnrollmentTerminator(studentJpaRepository, clubJpaRepository, applicationEventPublisher),
+                applicationEventPublisher,
+            )
 
         Given("3학년 학생들이 존재하는 경우") {
             val student1 =
@@ -37,6 +48,7 @@ class GraduateThirdGradeStudentsServiceImplTest :
                     studentNumber = StudentNumber(3, 1, 1)
                     major = Major.SW_DEVELOPMENT
                     dormitoryRoomNumber = DormitoryRoomNumber(301)
+                    specialty = "백엔드"
                 }
 
             val student2 =
@@ -64,9 +76,28 @@ class GraduateThirdGradeStudentsServiceImplTest :
                 }
 
             val thirdGradeStudents = listOf(student1, student2, student3)
+            val club1 =
+                ClubJpaEntity().apply {
+                    id = 1L
+                    name = "동아리1"
+                    type = ClubType.MAJOR_CLUB
+                    status = ClubStatus.ACTIVE
+                    leader = student1
+                }
+            val club2 =
+                ClubJpaEntity().apply {
+                    id = 2L
+                    name = "동아리2"
+                    type = ClubType.MAJOR_CLUB
+                    status = ClubStatus.ACTIVE
+                    leader = student2
+                }
 
             val eventSlot = slot<EventDispatchRequested>()
             every { studentJpaRepository.findStudentsByGrade(3) } returns thirdGradeStudents
+            every { clubJpaRepository.findAllByLeaderIn(thirdGradeStudents) } returns listOf(club1, club2)
+            every { studentJpaRepository.findByMajorClubIn(any()) } returns emptyList()
+            every { studentJpaRepository.findByAutonomousClubIn(any()) } returns emptyList()
             justRun { applicationEventPublisher.publishEvent(capture(eventSlot)) }
 
             When("모든 3학년 학생을 졸업 처리하면") {
@@ -83,6 +114,13 @@ class GraduateThirdGradeStudentsServiceImplTest :
                         student.studentNumber shouldBe null
                         student.dormitoryRoomNumber shouldBe null
                     }
+                }
+
+                Then("전공이 초기화되고 동아리 부장직이 한 번의 조회로 해제된다") {
+                    student1.specialty shouldBe null
+                    club1.leader shouldBe null
+                    club2.leader shouldBe null
+                    verify(exactly = 1) { clubJpaRepository.findAllByLeaderIn(any()) }
                 }
 
                 Then("Repository의 findStudentsByGrade가 호출된다") {
