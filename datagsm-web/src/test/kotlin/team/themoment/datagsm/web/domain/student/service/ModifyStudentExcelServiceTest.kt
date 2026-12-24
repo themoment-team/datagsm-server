@@ -59,7 +59,7 @@ class ModifyStudentExcelServiceTest :
                 ModifyStudentExcelServiceImpl(mockStudentRepository, mockClubRepository, mockApplicationEventPublisher)
         }
 
-        fun createValidExcelFile(): ByteArray {
+        fun createValidExcelFile(role: String = "일반학생"): ByteArray {
             val workbook = XSSFWorkbook()
 
             val sheet1 = workbook.createSheet("1학년")
@@ -82,7 +82,7 @@ class ModifyStudentExcelServiceTest :
             data1.createCell(MAJOR_CLUB_COL_IDX).setCellValue("SW개발동아리")
             data1.createCell(AUTONOMOUS_COL_IDX).setCellValue("창체동아리B")
             data1.createCell(DORMITORY_ROOM_NUMBER_COL_IDX).setCellValue("301")
-            data1.createCell(STUDENT_ROLE_COL_IDX).setCellValue("일반학생")
+            data1.createCell(STUDENT_ROLE_COL_IDX).setCellValue(role)
             data1.createCell(SEX_COL_IDX).setCellValue("남자")
 
             val sheet2 = workbook.createSheet("2학년")
@@ -649,6 +649,76 @@ class ModifyStudentExcelServiceTest :
 
                         exception.message shouldBe "소속은 '일반학생', '기숙사자치위원회', '학생회' 중 하나여야 합니다."
                         exception.statusCode shouldBe HttpStatus.BAD_REQUEST
+                    }
+                }
+
+                context("소속이 졸업생이나 자퇴생일 때") {
+                    fun createFile(role: StudentRole) =
+                        MockMultipartFile(
+                            "file",
+                            "students.xlsx",
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            createValidExcelFile(role.value),
+                        )
+
+                    fun stubStudent(currentRole: StudentRole) {
+                        val student =
+                            StudentJpaEntity().apply {
+                                id = 1L
+                                name = "홍길동"
+                                studentNumber = StudentNumber(1, 1, 1)
+                                email = "hong@gsm.hs.kr"
+                                major = Major.SW_DEVELOPMENT
+                                role = currentRole
+                                sex = Sex.MAN
+                            }
+                        val majorClub =
+                            ClubJpaEntity().apply {
+                                id = 1L
+                                name = "SW개발동아리"
+                                type = ClubType.MAJOR_CLUB
+                            }
+                        val autonomousClub =
+                            ClubJpaEntity().apply {
+                                id = 3L
+                                name = "창체동아리B"
+                                type = ClubType.AUTONOMOUS_CLUB
+                            }
+
+                        every { mockStudentRepository.findAllStudents() } returns listOf(student)
+                        every { mockClubRepository.findAllByNameInAndType(any(), ClubType.MAJOR_CLUB) } returns listOf(majorClub)
+                        every { mockClubRepository.findAllByNameInAndType(any(), ClubType.AUTONOMOUS_CLUB) } returns
+                            listOf(autonomousClub)
+                        every { mockStudentRepository.bulkUpdateStudentFields(any<List<StudentBulkUpdateDto>>()) } just Runs
+                        every { mockStudentRepository.bulkUpdateEmails(any()) } just Runs
+                    }
+
+                    listOf(StudentRole.GRADUATE, StudentRole.WITHDRAWN).forEach { newRole ->
+                        it("재학생을 ${newRole.value}으로 변경하면 거부하고 아무것도 수정하지 않아야 한다") {
+                            stubStudent(StudentRole.GENERAL_STUDENT)
+
+                            val exception =
+                                shouldThrow<ExpectedException> {
+                                    modifyStudentExcelService.execute(createFile(newRole))
+                                }
+
+                            exception.message shouldBe "졸업생이나 자퇴생으로의 소속 변경은 전용 API를 사용해야 합니다."
+                            exception.statusCode shouldBe HttpStatus.BAD_REQUEST
+                            verify(exactly = 0) { mockStudentRepository.bulkUpdateStudentFields(any()) }
+                            verify(exactly = 0) { mockStudentRepository.bulkUpdateEmails(any()) }
+                            verify(exactly = 0) { mockApplicationEventPublisher.publishEvent(any<EventDispatchRequested>()) }
+                        }
+                    }
+
+                    it("이미 자퇴생인 학생의 소속이 그대로면 업로드에 성공해야 한다") {
+                        stubStudent(StudentRole.WITHDRAWN)
+
+                        val result = modifyStudentExcelService.execute(createFile(StudentRole.WITHDRAWN))
+
+                        result.code shouldBe HttpStatus.OK.value()
+                        verify(exactly = 1) {
+                            mockStudentRepository.bulkUpdateStudentFields(match { it.single().role == StudentRole.WITHDRAWN })
+                        }
                     }
                 }
 

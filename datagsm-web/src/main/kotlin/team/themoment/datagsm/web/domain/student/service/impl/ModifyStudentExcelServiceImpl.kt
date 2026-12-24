@@ -129,6 +129,7 @@ class ModifyStudentExcelServiceImpl(
             excelData.mapNotNull { dto ->
                 dto.number?.let { number ->
                     val student = existingStudents.getValue(number)
+                    validateRoleChange(student.role, dto.role)
                     val majorClub =
                         dto.majorClub?.let { clubName ->
                             existingMajorClubs[clubName]
@@ -258,6 +259,17 @@ class ModifyStudentExcelServiceImpl(
                 data.add(excelRowDto)
             }
             return data.toList()
+        }
+    }
+
+    /** 다운로드한 파일에는 학번이 남은 자퇴생이 포함될 수 있으므로 역할이 그대로인 행은 허용한다 */
+    private fun validateRoleChange(
+        currentRole: StudentRole,
+        newRole: StudentRole,
+    ) {
+        if (currentRole == newRole) return
+        if (newRole == StudentRole.GRADUATE || newRole == StudentRole.WITHDRAWN) {
+            throw ExpectedException("졸업생이나 자퇴생으로의 소속 변경은 전용 API를 사용해야 합니다.", HttpStatus.BAD_REQUEST)
         }
     }
 

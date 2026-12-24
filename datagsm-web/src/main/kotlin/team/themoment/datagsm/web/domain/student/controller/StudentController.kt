@@ -179,7 +179,11 @@ class StudentController(
             ApiResponse(responseCode = "200", description = "업로드 성공"),
             ApiResponse(responseCode = "403", description = "ADMIN, ROOT 권한이 없음", content = [Content()]),
             ApiResponse(responseCode = "415", description = "확장자가 xlsx 또는 xls가 아닌 파일", content = [Content()]),
-            ApiResponse(responseCode = "400", description = "시트·셀 형식 오류, 학번·이메일 중복, 학번 집합 불일치 또는 존재하지 않는 동아리", content = [Content()]),
+            ApiResponse(
+                responseCode = "400",
+                description = "시트·셀 형식 오류, 학번·이메일 중복, 학번 집합 불일치, 존재하지 않는 동아리 또는 졸업생·자퇴생으로의 소속 변경",
+                content = [Content()],
+            ),
         ],
     )
     @PostMapping("/imports")
@@ -188,7 +192,8 @@ class StudentController(
             description =
                 "xlsx/xls 파일. 시트는 순서대로 1학년·2학년·3학년이며 첫 행은 헤더입니다. 열 순서는 " +
                     "학생명·학번·이메일·학과·전공동아리·창체동아리·호실·소속·성별입니다. 학과는 SW개발과/스마트IoT과/인공지능과, 소속은 " +
-                    "일반학생/기숙사자치위원회/학생회/졸업생/자퇴생, 성별은 남자/여자입니다. 동아리와 호실은 비울 수 있습니다.",
+                    "일반학생/기숙사자치위원회/학생회, 성별은 남자/여자입니다. 이미 졸업생/자퇴생인 학생은 해당 소속을 그대로 둘 수 있지만 " +
+                    "새로 변경할 수는 없습니다. 동아리와 호실은 비울 수 있습니다.",
         )
         @RequestParam("file") file: MultipartFile,
     ) = modifyStudentExcelService.execute(file)
