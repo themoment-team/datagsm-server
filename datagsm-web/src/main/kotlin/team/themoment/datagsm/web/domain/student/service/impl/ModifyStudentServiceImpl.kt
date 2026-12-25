@@ -4,7 +4,7 @@ import org.springframework.context.ApplicationEventPublisher
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import team.themoment.datagsm.common.domain.club.dto.internal.ClubSummaryDto
+import team.themoment.datagsm.common.domain.club.entity.ClubJpaEntity
 import team.themoment.datagsm.common.domain.club.repository.ClubJpaRepository
 import team.themoment.datagsm.common.domain.event.dto.internal.EventDispatchRequested
 import team.themoment.datagsm.common.domain.event.dto.payload.EventChangeItem
@@ -14,6 +14,7 @@ import team.themoment.datagsm.common.domain.event.entity.constant.EventType
 import team.themoment.datagsm.common.domain.student.dto.request.UpdateStudentReqDto
 import team.themoment.datagsm.common.domain.student.dto.response.StudentResDto
 import team.themoment.datagsm.common.domain.student.entity.DormitoryRoomNumber
+import team.themoment.datagsm.common.domain.student.entity.StudentEditRequestJpaEntity
 import team.themoment.datagsm.common.domain.student.entity.StudentJpaEntity
 import team.themoment.datagsm.common.domain.student.entity.StudentNumber
 import team.themoment.datagsm.common.domain.student.entity.constant.Major
@@ -73,7 +74,6 @@ class ModifyStudentServiceImpl(
         student.specialty = reqDto.specialty
         student.githubId = reqDto.githubId
         student.role = reqDto.role
-        student.dormitoryRoomNumber = DormitoryRoomNumber(reqDto.dormitoryRoomNumber)
         val clubIds = listOfNotNull(reqDto.majorClubId, reqDto.autonomousClubId)
         val clubs =
             if (clubIds.isNotEmpty()) {
@@ -81,14 +81,46 @@ class ModifyStudentServiceImpl(
             } else {
                 emptyMap()
             }
-        student.majorClub =
+        val majorClub =
             reqDto.majorClubId?.let { clubId ->
                 clubs[clubId] ?: throw ExpectedException("전공 동아리를 찾을 수 없습니다.", HttpStatus.NOT_FOUND)
             }
-        student.autonomousClub =
+        val autonomousClub =
             reqDto.autonomousClubId?.let { clubId ->
                 clubs[clubId] ?: throw ExpectedException("자율 동아리를 찾을 수 없습니다.", HttpStatus.NOT_FOUND)
             }
+        return updateAssignments(student, old, reqDto.dormitoryRoomNumber, majorClub, autonomousClub)
+    }
+
+    @Transactional
+    override fun applyEdit(
+        request: StudentEditRequestJpaEntity,
+        majorClub: ClubJpaEntity?,
+        autonomousClub: ClubJpaEntity?,
+    ): StudentResDto {
+        val student = request.student
+        val room = request.requestedRoomNumber ?: student.dormitoryRoomNumber?.dormitoryRoomNumber
+        val major = if (request.changeMajorClub) majorClub else student.majorClub
+        val autonomous = if (request.changeAutonomousClub) autonomousClub else student.autonomousClub
+        if (room == student.dormitoryRoomNumber?.dormitoryRoomNumber &&
+            major?.id == student.majorClub?.id &&
+            autonomous?.id == student.autonomousClub?.id
+        ) {
+            return StudentResDto.from(student)
+        }
+        return updateAssignments(student, generateStudentEventObject(student), room, major, autonomous)
+    }
+
+    private fun updateAssignments(
+        student: StudentJpaEntity,
+        old: StudentEventObject,
+        room: Int?,
+        majorClub: ClubJpaEntity?,
+        autonomousClub: ClubJpaEntity?,
+    ): StudentResDto {
+        student.dormitoryRoomNumber = DormitoryRoomNumber(room)
+        student.majorClub = majorClub
+        student.autonomousClub = autonomousClub
         val new = generateStudentEventObject(student)
         applicationEventPublisher.publishEvent(
             EventDispatchRequested(
@@ -100,25 +132,7 @@ class ModifyStudentServiceImpl(
             ),
         )
 
-        return StudentResDto(
-            id = student.id!!,
-            name = student.name,
-            sex = student.sex,
-            email = student.email,
-            grade = student.studentNumber?.studentGrade,
-            classNum = student.studentNumber?.studentClass,
-            number = student.studentNumber?.studentNumber,
-            studentNumber = student.studentNumber?.fullStudentNumber,
-            major = student.major,
-            specialty = student.specialty,
-            role = student.role,
-            dormitoryFloor = student.dormitoryRoomNumber?.dormitoryRoomFloor,
-            dormitoryRoom = student.dormitoryRoomNumber?.dormitoryRoomNumber,
-            majorClub = student.majorClub?.let { ClubSummaryDto(id = it.id!!, name = it.name, type = it.type) },
-            autonomousClub = student.autonomousClub?.let { ClubSummaryDto(id = it.id!!, name = it.name, type = it.type) },
-            githubId = student.githubId,
-            githubUrl = student.githubId?.let { "https://github.com/$it" },
-        )
+        return StudentResDto.from(student)
     }
 
     private fun generateStudentEventObject(student: StudentJpaEntity): StudentEventObject =
