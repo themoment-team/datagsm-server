@@ -134,6 +134,27 @@ class SecurityConfigTest :
                     }
                 }
 
+                context("학생 정보 변경을 신청하면") {
+                    val path = "/v1/students/me/requests"
+
+                    it("로그인한 사용자만 통과시킨다") {
+                        responseOf("POST", path, AccountRole.USER).status shouldBe HttpStatus.OK.value()
+                        responseOf("POST", path, null).status shouldBe HttpStatus.UNAUTHORIZED.value()
+                    }
+                }
+
+                context("학생 정보 변경 신청을 심사하면") {
+                    val path = "/v1/students/requests"
+                    listOf("GET" to path, "GET" to "$path/1", "POST" to "$path/1/accept", "POST" to "$path/1/reject")
+                        .forEach { (method, endpoint) ->
+                            it("$method $endpoint 경로는 관리자만 통과시킨다") {
+                                responseOf(method, endpoint, AccountRole.USER).status shouldBe HttpStatus.FORBIDDEN.value()
+                                responseOf(method, endpoint, AccountRole.ADMIN).status shouldBe HttpStatus.OK.value()
+                                responseOf(method, endpoint, AccountRole.ROOT).status shouldBe HttpStatus.OK.value()
+                            }
+                        }
+                }
+
                 context("내 프로젝트 삭제를 신청하면") {
                     val path = "/v1/students/me/projects/1/deletion-requests"
 
