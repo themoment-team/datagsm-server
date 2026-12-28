@@ -4,8 +4,10 @@ import io.swagger.v3.oas.annotations.media.Schema
 import team.themoment.datagsm.common.domain.student.entity.constant.Major
 import team.themoment.datagsm.common.domain.student.entity.constant.StudentEditField
 import team.themoment.datagsm.common.domain.student.entity.constant.StudentEditStatus
+import team.themoment.datagsm.ksp.annotation.SdkExport
 import java.time.LocalDateTime
 
+@SdkExport
 data class ApplyStudentEditResDto(
     @field:Schema(description = "신청 ID")
     val id: Long,
@@ -15,6 +17,7 @@ data class ApplyStudentEditResDto(
     val requestedAt: LocalDateTime,
 )
 
+@SdkExport
 data class StudentEditRequestListResDto(
     @field:Schema(description = "전체 페이지 수")
     val totalPages: Int,
@@ -24,6 +27,7 @@ data class StudentEditRequestListResDto(
     val requests: List<StudentEditSummaryResDto>,
 )
 
+@SdkExport
 data class StudentEditSummaryResDto(
     @field:Schema(description = "신청 ID")
     val id: Long,
@@ -37,6 +41,7 @@ data class StudentEditSummaryResDto(
     val requestStatus: StudentEditStatus,
 )
 
+@SdkExport
 data class StudentEditApplicantSummaryResDto(
     @field:Schema(description = "학번")
     val studentNumber: Int?,
@@ -44,6 +49,7 @@ data class StudentEditApplicantSummaryResDto(
     val name: String,
 )
 
+@SdkExport
 data class StudentEditRequestResDto(
     @field:Schema(description = "신청 ID")
     val id: Long,
@@ -61,6 +67,7 @@ data class StudentEditRequestResDto(
     val rejectReason: String?,
 )
 
+@SdkExport
 data class StudentEditApplicantResDto(
     @field:Schema(description = "학번")
     val studentNumber: Int?,
@@ -72,6 +79,7 @@ data class StudentEditApplicantResDto(
     val email: String,
 )
 
+@SdkExport
 data class StudentEditChangeResDto<T>(
     @field:Schema(description = "변경 항목")
     val field: StudentEditField,
@@ -83,6 +91,7 @@ data class StudentEditChangeResDto<T>(
     val requestedClubDeleted: Boolean = false,
 )
 
+@SdkExport
 data class StudentEditClubResDto(
     @field:Schema(description = "동아리 ID")
     val id: Long,

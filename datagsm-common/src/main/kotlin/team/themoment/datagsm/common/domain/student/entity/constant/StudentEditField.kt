@@ -1,5 +1,8 @@
 package team.themoment.datagsm.common.domain.student.entity.constant
 
+import team.themoment.datagsm.ksp.annotation.SdkExport
+
+@SdkExport
 enum class StudentEditField(
     val key: String,
 ) {
