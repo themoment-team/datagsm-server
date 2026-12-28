@@ -1063,6 +1063,31 @@ class Oauth2TokenServiceImplTest :
                         }
                         verify(exactly = 0) { mockJwtProvider.generateOauthRefreshToken(any(), any(), any()) }
                     }
+
+                    it("scope를 생략하면 opt-in scope를 포함한 client의 허용 scope가 모두 부여된다") {
+                        // Given
+                        val clubReadScopeEntity =
+                            OAuthScopeJpaEntity().apply {
+                                scopeName = OAuthScope.CLUB_READ
+                                description = "동아리 정보 조회"
+                                application = mockApplication
+                            }
+                        val clientWithOptInScope =
+                            ClientJpaEntity().apply {
+                                id = "test-client"
+                                secret = "hashed-secret"
+                                scopes.addAll(listOf("self:read", "self:club_read"))
+                            }
+                        every { mockClientJpaRepository.findById("test-client") } returns Optional.of(clientWithOptInScope)
+                        every { mockOAuthScopeJpaRepository.findAllByApplicationIdIn(setOf("self")) } returns
+                            listOf(mockScopeEntity, clubReadScopeEntity)
+
+                        // When
+                        val result = service.execute(reqDto.copy(scope = null))
+
+                        // Then
+                        result.scope.split(" ").toSet() shouldBe setOf("self:read", "self:club_read")
+                    }
                 }
 
                 context("지원하지 않는 grant_type으로 요청하면") {
