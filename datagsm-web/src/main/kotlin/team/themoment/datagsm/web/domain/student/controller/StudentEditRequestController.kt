@@ -5,12 +5,15 @@ import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import org.springframework.web.bind.WebDataBinder
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.InitBinder
 import org.springframework.web.bind.annotation.ModelAttribute
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import team.themoment.datagsm.common.domain.student.dto.request.ApplyStudentEditReqDto
 import team.themoment.datagsm.common.domain.student.dto.request.QueryStudentEditRequestReqDto
@@ -19,11 +22,13 @@ import team.themoment.datagsm.common.domain.student.dto.response.ApplyStudentEdi
 import team.themoment.datagsm.common.domain.student.dto.response.StudentEditRequestListResDto
 import team.themoment.datagsm.common.domain.student.dto.response.StudentEditRequestResDto
 import team.themoment.datagsm.common.domain.student.dto.response.StudentResDto
+import team.themoment.datagsm.common.domain.student.entity.constant.StudentEditStatus
 import team.themoment.datagsm.web.domain.student.service.AcceptStudentEditRequestService
 import team.themoment.datagsm.web.domain.student.service.ApplyStudentEditRequestService
 import team.themoment.datagsm.web.domain.student.service.QueryStudentEditRequestService
 import team.themoment.datagsm.web.domain.student.service.RejectStudentEditRequestService
 import tools.jackson.databind.JsonNode
+import java.beans.PropertyEditorSupport
 import io.swagger.v3.oas.annotations.parameters.RequestBody as ApiRequestBody
 
 @Tag(name = "Student Edit Request", description = "학생 본인 정보 변경 신청 및 관리자 심사")
@@ -35,6 +40,18 @@ class StudentEditRequestController(
     private val acceptService: AcceptStudentEditRequestService,
     private val rejectService: RejectStudentEditRequestService,
 ) {
+    @InitBinder
+    fun bindRequestStatus(binder: WebDataBinder) {
+        binder.registerCustomEditor(
+            StudentEditStatus::class.java,
+            object : PropertyEditorSupport() {
+                override fun setAsText(text: String) {
+                    value = if (text == "ALL") null else StudentEditStatus.valueOf(text)
+                }
+            },
+        )
+    }
+
     @Operation(
         summary = "내 정보 변경 신청",
         description = "호실과 동아리 변경을 신청합니다. 동아리 ID를 null로 보내면 소속 해제를 신청합니다.",
@@ -53,7 +70,12 @@ class StudentEditRequestController(
     @GetMapping("/requests")
     fun search(
         @Valid @ModelAttribute queryReq: QueryStudentEditRequestReqDto,
-    ): StudentEditRequestListResDto = queryService.execute(queryReq)
+        @RequestParam(name = "requestStatus", required = false) rawStatus: String?,
+    ): StudentEditRequestListResDto {
+        // ALL은 null로 변환되므로 파라미터가 생략된 경우에만 대기 상태를 기본값으로 적용한다.
+        val criteria = if (rawStatus == null) queryReq.copy(requestStatus = StudentEditStatus.PENDING) else queryReq
+        return queryService.execute(criteria)
+    }
 
     @Operation(summary = "학생 정보 변경 신청 상세 조회")
     @GetMapping("/requests/{requestId}")

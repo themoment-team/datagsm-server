@@ -3,15 +3,14 @@ package team.themoment.datagsm.common.domain.student.dto.request
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
-import jakarta.validation.constraints.Pattern
 import team.themoment.datagsm.common.domain.student.entity.constant.StudentEditField
+import team.themoment.datagsm.common.domain.student.entity.constant.StudentEditStatus
 
 data class QueryStudentEditRequestReqDto(
     @param:Schema(description = "학생 이름 또는 학번")
     val keyword: String? = null,
-    @field:Pattern(regexp = "PENDING|ACCEPTED|REJECTED|ALL")
-    @param:Schema(description = "신청 상태", allowableValues = ["PENDING", "ACCEPTED", "REJECTED", "ALL"])
-    val requestStatus: String = "PENDING",
+    @param:Schema(description = "신청 상태 (미입력 시 대기 중만 조회, ALL은 전체 조회)", defaultValue = "PENDING", nullable = true)
+    val requestStatus: StudentEditStatus? = null,
     @param:Schema(description = "변경 항목")
     val field: StudentEditField? = null,
     @field:Min(0)

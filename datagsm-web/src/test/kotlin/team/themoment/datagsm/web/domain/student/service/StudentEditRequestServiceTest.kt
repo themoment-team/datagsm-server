@@ -254,7 +254,7 @@ class StudentEditRequestServiceTest :
             describe("QueryStudentEditRequestService 클래스의 execute 메서드는") {
                 context("검색과 필터를 함께 지정하면") {
                     it("페이지 조건을 전달하고 전체 건수와 페이지 수를 반환한다") {
-                        val query = QueryStudentEditRequestReqDto("2103", "ALL", StudentEditField.MAJOR_CLUB, page = 1, size = 2)
+                        val query = QueryStudentEditRequestReqDto("2103", null, StudentEditField.MAJOR_CLUB, page = 1, size = 2)
                         val pageable = PageRequest.of(1, 2)
                         val item = mockk<StudentEditSummaryResDto>()
                         every { requests.search(query, pageable) } returns PageImpl(listOf(item), pageable, 3)

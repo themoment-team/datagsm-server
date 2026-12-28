@@ -11,7 +11,6 @@ import team.themoment.datagsm.common.domain.student.dto.response.StudentEditSumm
 import team.themoment.datagsm.common.domain.student.entity.QStudentEditRequestJpaEntity.Companion.studentEditRequestJpaEntity
 import team.themoment.datagsm.common.domain.student.entity.QStudentJpaEntity.Companion.studentJpaEntity
 import team.themoment.datagsm.common.domain.student.entity.constant.StudentEditField
-import team.themoment.datagsm.common.domain.student.entity.constant.StudentEditStatus
 import team.themoment.datagsm.common.domain.student.repository.custom.StudentEditRequestJpaCustomRepository
 
 @Repository
@@ -34,9 +33,7 @@ class StudentEditRequestJpaCustomRepositoryImpl(
         val conditions =
             listOfNotNull(
                 keyword?.let { student.name.contains(it).or(fullNumber.stringValue().contains(it)) },
-                queryReq.requestStatus
-                    .takeUnless { it == "ALL" }
-                    ?.let { request.requestStatus.eq(StudentEditStatus.valueOf(it)) },
+                queryReq.requestStatus?.let { request.requestStatus.eq(it) },
                 when (queryReq.field) {
                     StudentEditField.DORMITORY_ROOM_NUMBER -> request.requestedRoomNumber.isNotNull
                     StudentEditField.MAJOR_CLUB -> request.changeMajorClub.isTrue
