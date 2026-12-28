@@ -12,7 +12,6 @@ import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
 import org.hibernate.annotations.DynamicUpdate
-import team.themoment.datagsm.common.domain.student.entity.constant.StudentEditField
 import team.themoment.datagsm.common.domain.student.entity.constant.StudentEditStatus
 import java.time.LocalDateTime
 
@@ -83,11 +82,4 @@ class StudentEditRequestJpaEntity {
 
     @field:Column(name = "reject_reason", length = 500)
     var rejectReason: String? = null
-
-    fun fields(): List<StudentEditField> =
-        buildList {
-            if (requestedRoomNumber != null) add(StudentEditField.DORMITORY_ROOM_NUMBER)
-            if (changeMajorClub) add(StudentEditField.MAJOR_CLUB)
-            if (changeAutonomousClub) add(StudentEditField.AUTONOMOUS_CLUB)
-        }
 }

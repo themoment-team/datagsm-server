@@ -43,8 +43,16 @@ class StudentEditRequestJpaCustomRepositoryImpl(
             ).toTypedArray()
         val content =
             queryFactory
-                .select(request, student.name, fullNumber)
-                .from(request)
+                .select(
+                    request.id,
+                    student.name,
+                    fullNumber,
+                    request.requestedRoomNumber,
+                    request.changeMajorClub,
+                    request.changeAutonomousClub,
+                    request.requestedAt,
+                    request.requestStatus,
+                ).from(request)
                 .join(request.student, student)
                 .where(*conditions)
                 .orderBy(request.requestedAt.desc(), request.id.desc())
@@ -52,13 +60,17 @@ class StudentEditRequestJpaCustomRepositoryImpl(
                 .limit(pageable.pageSize.toLong())
                 .fetch()
                 .map { row ->
-                    val item = checkNotNull(row[request])
                     StudentEditSummaryResDto(
-                        id = checkNotNull(item.id),
+                        id = checkNotNull(row[request.id]),
                         requestedBy = StudentEditApplicantSummaryResDto(row[fullNumber], checkNotNull(row[student.name])),
-                        fields = item.fields(),
-                        requestedAt = item.requestedAt,
-                        requestStatus = item.requestStatus,
+                        fields =
+                            StudentEditField.selected(
+                                requestedRoomNumber = row[request.requestedRoomNumber],
+                                changeMajorClub = checkNotNull(row[request.changeMajorClub]),
+                                changeAutonomousClub = checkNotNull(row[request.changeAutonomousClub]),
+                            ),
+                        requestedAt = checkNotNull(row[request.requestedAt]),
+                        requestStatus = checkNotNull(row[request.requestStatus]),
                     )
                 }
 

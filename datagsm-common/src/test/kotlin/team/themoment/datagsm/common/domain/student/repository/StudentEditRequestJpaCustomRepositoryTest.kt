@@ -66,11 +66,37 @@ class StudentEditRequestJpaCustomRepositoryTest :
                                     session.persist(removal)
                                     session.persist(room)
                                     session.persist(withoutNumber)
+                                    repeat(7) { index ->
+                                        val applicant =
+                                            StudentJpaEntity().apply {
+                                                name = "학생$index"
+                                                email = "student$index@gsm.hs.kr"
+                                                sex = Sex.MAN
+                                            }
+                                        session.persist(applicant)
+                                        session.persist(
+                                            StudentEditRequestJpaEntity().apply {
+                                                student = applicant
+                                                requestedRoomNumber = 301
+                                            },
+                                        )
+                                    }
                                 }
 
                                 factory.inSession { session ->
                                     val repository = StudentEditRequestJpaCustomRepositoryImpl(JPAQueryFactory(session))
                                     val page = PageRequest.of(0, 10)
+                                    val statistics = factory.statistics
+                                    statistics.isStatisticsEnabled = true
+                                    statistics.clear()
+                                    val all = repository.search(QueryStudentEditRequestReqDto(), PageRequest.of(0, 100))
+                                    all.totalElements shouldBe 10L
+                                    statistics.prepareStatementCount shouldBe 1L
+                                    statistics.clear()
+                                    val firstPage = repository.search(QueryStudentEditRequestReqDto(), PageRequest.of(0, 5))
+                                    firstPage.totalElements shouldBe 10L
+                                    statistics.prepareStatementCount shouldBe 2L
+
                                     val partial = repository.search(QueryStudentEditRequestReqDto(keyword = "103"), page)
                                     val byName = repository.search(QueryStudentEditRequestReqDto(keyword = "이학"), page)
                                     val filtered =
@@ -85,6 +111,7 @@ class StudentEditRequestJpaCustomRepositoryTest :
                                     applicant.id shouldBe withoutNumber.id
                                     applicant.requestedBy.studentNumber shouldBe null
                                     filtered.content.single().id shouldBe removal.id
+                                    filtered.content.single().fields shouldBe listOf(StudentEditField.MAJOR_CLUB)
                                     filtered.totalElements shouldBe 1L
                                     filtered.totalPages shouldBe 1
                                 }
