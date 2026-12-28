@@ -118,6 +118,11 @@ class ModifyStudentServiceImpl(
         majorClub: ClubJpaEntity?,
         autonomousClub: ClubJpaEntity?,
     ): StudentResDto {
+        listOfNotNull(student.majorClub, student.autonomousClub).forEach { club ->
+            if (club.id != majorClub?.id && club.id != autonomousClub?.id && club.leader?.id == student.id) {
+                club.leader = null
+            }
+        }
         student.dormitoryRoomNumber = DormitoryRoomNumber(room)
         student.majorClub = majorClub
         student.autonomousClub = autonomousClub

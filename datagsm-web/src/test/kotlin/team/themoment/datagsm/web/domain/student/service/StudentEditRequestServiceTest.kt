@@ -117,6 +117,26 @@ class StudentEditRequestServiceTest :
 
             describe("accept 메서드는") {
                 context("전공동아리 변경을 승인하면") {
+                    it("학생이 떠나는 동아리의 부장직만 승인 시 해제한다") {
+                        val previous = requireNotNull(student.majorClub)
+                        val retained = requireNotNull(student.autonomousClub)
+                        previous.leader = student
+                        retained.leader = student
+                        val target = club(12L, ClubType.MAJOR_CLUB)
+                        val targetLeader = StudentJpaEntity().apply { id = 15L }
+                        target.leader = targetLeader
+                        every { clubs.findAllById(listOf(12L)) } returns listOf(target)
+                        val dto = ApplyStudentEditReqDto(setOf(StudentEditField.MAJOR_CLUB), majorClubId = 12L)
+
+                        val request = service.apply(dto)
+                        previous.leader shouldBe student
+                        service.accept(request.id)
+
+                        previous.leader shouldBe null
+                        retained.leader shouldBe student
+                        target.leader shouldBe targetLeader
+                    }
+
                     it("기존 호실과 자율동아리를 유지하고 전공동아리만 변경한다") {
                         val target = club(12L, ClubType.MAJOR_CLUB)
                         every { clubs.findAllById(listOf(12L)) } returns listOf(target)
@@ -135,6 +155,8 @@ class StudentEditRequestServiceTest :
 
                 context("호실 변경과 동아리 해제를 함께 신청하면") {
                     it("선택한 항목만 반영하고 변경 이벤트를 한 번 발행한다") {
+                        val previous = requireNotNull(student.autonomousClub)
+                        previous.leader = student
                         val dto = roomRequest.copy(fields = setOf(StudentEditField.DORMITORY_ROOM_NUMBER, StudentEditField.AUTONOMOUS_CLUB))
                         val id = service.apply(dto).id
                         student.githubId = "updated"
@@ -144,6 +166,7 @@ class StudentEditRequestServiceTest :
                         updated.dormitoryRoom shouldBe 405
                         updated.majorClub?.id shouldBe 7L
                         updated.autonomousClub shouldBe null
+                        previous.leader shouldBe null
                         updated.githubId shouldBe "updated"
                         val detail = service.get(id)
                         detail.requestStatus shouldBe StudentEditStatus.ACCEPTED
@@ -173,6 +196,8 @@ class StudentEditRequestServiceTest :
 
                 context("신청한 동아리가 삭제되면") {
                     it("기존 신청 내역을 보여 주고 부분 승인을 막으며 거절을 허용한다") {
+                        val previous = requireNotNull(student.majorClub)
+                        previous.leader = student
                         val dto =
                             roomRequest.copy(
                                 fields = setOf(StudentEditField.DORMITORY_ROOM_NUMBER, StudentEditField.MAJOR_CLUB),
@@ -190,6 +215,7 @@ class StudentEditRequestServiceTest :
                         saved.single().requestStatus shouldBe StudentEditStatus.PENDING
 
                         service.reject(id, reason)
+                        previous.leader shouldBe student
                         val detail = service.get(id)
                         detail.requestStatus shouldBe StudentEditStatus.REJECTED
                         detail.rejectReason shouldBe reason.reason

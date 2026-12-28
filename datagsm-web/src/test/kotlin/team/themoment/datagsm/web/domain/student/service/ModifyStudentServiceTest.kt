@@ -323,6 +323,25 @@ class ModifyStudentServiceTest :
                         every { mockStudentRepository.existsByStudentNumberAndNotId(2, 1, 5, studentId) } returns false
                     }
 
+                    it("학생이 맡은 부장직을 해제하고 다른 학생의 부장직은 유지한다") {
+                        val major = requireNotNull(existingStudent.majorClub)
+                        major.leader = existingStudent
+                        val otherLeader = StudentJpaEntity().apply { id = 2L }
+                        val autonomous =
+                            ClubJpaEntity().apply {
+                                id = 3L
+                                name = "자율동아리"
+                                type = ClubType.AUTONOMOUS_CLUB
+                                leader = otherLeader
+                            }
+                        existingStudent.autonomousClub = autonomous
+
+                        modifyStudentService.execute(studentId, updateRequest)
+
+                        major.leader shouldBe null
+                        autonomous.leader shouldBe otherLeader
+                    }
+
                     it("동아리 정보가 null로 제거되어야 한다") {
                         val result = modifyStudentService.execute(studentId, updateRequest)
 
