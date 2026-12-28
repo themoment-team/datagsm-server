@@ -105,7 +105,8 @@ class EventDispatchConventionTest :
             mapOf(
                 "datagsm-web" to
                     mapOf(
-                        "StudentEditRequestServiceImpl" to "등록·거절은 신청만 변경하고 승인 시 ModifyStudentService가 학생 변경 이벤트를 발행함",
+                        "ApplyStudentEditRequestServiceImpl" to "승인 전 신청 내용만 저장하므로 학생 정보가 바뀌지 않음",
+                        "RejectStudentEditRequestServiceImpl" to "거절은 신청 상태와 사유만 기록하므로 학생 정보가 바뀌지 않음",
                         "ApplyProjectServiceImpl" to "승인 전 신청 스냅샷만 저장하므로 공식 프로젝트 데이터가 바뀌지 않음",
                         "ApplyProjectModificationServiceImpl" to "승인 전 신청 스냅샷만 저장하므로 공식 프로젝트 데이터가 바뀌지 않음",
                         "RejectProjectRequestServiceImpl" to "거절은 신청 상태만 바꾸고 공식 프로젝트 데이터를 건드리지 않음",

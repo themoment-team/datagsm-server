@@ -89,7 +89,9 @@ class ModifyStudentServiceImpl(
             reqDto.autonomousClubId?.let { clubId ->
                 clubs[clubId] ?: throw ExpectedException("자율 동아리를 찾을 수 없습니다.", HttpStatus.NOT_FOUND)
             }
-        return updateAssignments(student, old, reqDto.dormitoryRoomNumber, majorClub, autonomousClub)
+        val event = updateAssignments(student, old, reqDto.dormitoryRoomNumber, majorClub, autonomousClub)
+        applicationEventPublisher.publishEvent(event)
+        return StudentResDto.from(student)
     }
 
     @Transactional
@@ -97,7 +99,7 @@ class ModifyStudentServiceImpl(
         request: StudentEditRequestJpaEntity,
         majorClub: ClubJpaEntity?,
         autonomousClub: ClubJpaEntity?,
-    ): StudentResDto {
+    ): EventDispatchRequested? {
         val student = request.student
         val room = request.requestedRoomNumber ?: student.dormitoryRoomNumber?.dormitoryRoomNumber
         val major = if (request.changeMajorClub) majorClub else student.majorClub
@@ -106,7 +108,7 @@ class ModifyStudentServiceImpl(
             major?.id == student.majorClub?.id &&
             autonomous?.id == student.autonomousClub?.id
         ) {
-            return StudentResDto.from(student)
+            return null
         }
         return updateAssignments(student, generateStudentEventObject(student), room, major, autonomous)
     }
@@ -117,7 +119,7 @@ class ModifyStudentServiceImpl(
         room: Int?,
         majorClub: ClubJpaEntity?,
         autonomousClub: ClubJpaEntity?,
-    ): StudentResDto {
+    ): EventDispatchRequested {
         listOfNotNull(student.majorClub, student.autonomousClub).forEach { club ->
             if (club.id != majorClub?.id && club.id != autonomousClub?.id && club.leader?.id == student.id) {
                 club.leader = null
@@ -127,17 +129,13 @@ class ModifyStudentServiceImpl(
         student.majorClub = majorClub
         student.autonomousClub = autonomousClub
         val new = generateStudentEventObject(student)
-        applicationEventPublisher.publishEvent(
-            EventDispatchRequested(
-                EventType.STUDENT_UPDATED,
-                EventChangedData(
-                    old = listOf(EventChangeItem(0, old)),
-                    new = listOf(EventChangeItem(0, new)),
-                ),
+        return EventDispatchRequested(
+            EventType.STUDENT_UPDATED,
+            EventChangedData(
+                old = listOf(EventChangeItem(0, old)),
+                new = listOf(EventChangeItem(0, new)),
             ),
         )
-
-        return StudentResDto.from(student)
     }
 
     private fun generateStudentEventObject(student: StudentJpaEntity): StudentEventObject =

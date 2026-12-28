@@ -10,7 +10,7 @@ import team.themoment.datagsm.common.domain.student.dto.request.ApplyStudentEdit
 import team.themoment.datagsm.common.domain.student.dto.request.RejectStudentEditReqDto
 import team.themoment.datagsm.common.domain.student.entity.constant.StudentEditField
 import team.themoment.datagsm.common.global.common.error.GlobalExceptionHandler
-import team.themoment.datagsm.web.domain.student.service.impl.StudentEditRequestServiceImpl
+import team.themoment.datagsm.web.domain.student.service.impl.ApplyStudentEditRequestServiceImpl
 import team.themoment.sdk.exception.ExpectedException
 import tools.jackson.databind.ObjectMapper
 
@@ -20,8 +20,8 @@ class StudentEditRequestBodyTest :
         val factory = Validation.buildDefaultValidatorFactory()
         afterSpec { factory.close() }
 
-        val service = StudentEditRequestServiceImpl(mockk(), mockk(), mockk(), mockk())
-        val controller = StudentEditRequestController(service)
+        val service = ApplyStudentEditRequestServiceImpl(mockk(), mockk(), mockk())
+        val controller = StudentEditRequestController(service, mockk(), mockk(), mockk())
         val handler = GlobalExceptionHandler(environment = mockk(), errorMessageResolver = mockk(), templateEngine = mockk())
 
         describe("StudentEditRequestController 클래스의") {
