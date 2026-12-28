@@ -5,9 +5,7 @@ import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotEmpty
 import team.themoment.datagsm.common.domain.student.entity.constant.StudentEditField
-import tools.jackson.databind.annotation.JsonDeserialize
 
-@JsonDeserialize(using = StudentEditRequestDeserializer::class)
 data class ApplyStudentEditReqDto(
     @field:NotEmpty
     @param:Schema(description = "변경할 항목 목록")

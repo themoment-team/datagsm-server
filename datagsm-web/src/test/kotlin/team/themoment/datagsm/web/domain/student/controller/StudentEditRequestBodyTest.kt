@@ -3,11 +3,15 @@ package team.themoment.datagsm.web.domain.student.controller
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import io.mockk.mockk
 import jakarta.validation.Validation
+import org.springframework.http.HttpStatus
 import team.themoment.datagsm.common.domain.student.dto.request.ApplyStudentEditReqDto
 import team.themoment.datagsm.common.domain.student.dto.request.RejectStudentEditReqDto
 import team.themoment.datagsm.common.domain.student.entity.constant.StudentEditField
-import tools.jackson.core.JacksonException
+import team.themoment.datagsm.common.global.common.error.GlobalExceptionHandler
+import team.themoment.datagsm.web.domain.student.service.impl.StudentEditRequestServiceImpl
+import team.themoment.sdk.exception.ExpectedException
 import tools.jackson.databind.ObjectMapper
 
 class StudentEditRequestBodyTest :
@@ -16,30 +20,30 @@ class StudentEditRequestBodyTest :
         val factory = Validation.buildDefaultValidatorFactory()
         afterSpec { factory.close() }
 
-        describe("StudentEditRequestDeserializer 클래스의") {
-            describe("deserialize 메서드는") {
-                context("학생이 명시적으로 동아리 해제를 요청하면") {
-                    it("선택한 동아리의 null 값을 보존한다") {
-                        val body = """{"fields":["MAJOR_CLUB"],"majorClubId":null}"""
+        val service = StudentEditRequestServiceImpl(mockk(), mockk(), mockk(), mockk())
+        val controller = StudentEditRequestController(service)
+        val handler = GlobalExceptionHandler(environment = mockk(), errorMessageResolver = mockk(), templateEngine = mockk())
 
-                        val request = mapper.readValue(body, ApplyStudentEditReqDto::class.java)
-
-                        request.fields shouldBe setOf(StudentEditField.MAJOR_CLUB)
-                        request.majorClubId shouldBe null
-                    }
-                }
-
-                context("항목과 값이 일치하지 않으면") {
+        describe("StudentEditRequestController 클래스의") {
+            describe("apply 메서드는") {
+                context("신청 본문에 잘못된 항목이나 값이 있으면") {
                     listOf(
-                        """{"fields":["MAJOR_CLUB"]}""",
-                        """{"fields":["DORMITORY_ROOM_NUMBER"],"dormitoryRoomNumber":null}""",
-                        """{"fields":["MAJOR_CLUB"],"majorClubId":3,"studentId":4}""",
-                        """{"fields":["STUDENT_NUMBER"],"studentNumber":1102}""",
-                        """{"fields":["MAJOR_CLUB"],"majorClubId":1.5}""",
-                        """{"fields":[]}""",
-                    ).forEach { body ->
-                        it("잘못된 신청을 거부한다 $body") {
-                            shouldThrow<JacksonException> { mapper.readValue(body, ApplyStudentEditReqDto::class.java) }
+                        """{"fields":["MAJOR_CLUB"]}""" to "선택한 항목과 입력한 값이 일치하지 않습니다.",
+                        """{"fields":["DORMITORY_ROOM_NUMBER"],"dormitoryRoomNumber":null}""" to "기숙사 호실은 정수로 입력해야 합니다.",
+                        """{"fields":["MAJOR_CLUB"],"majorClubId":3,"studentId":4}""" to "선택한 항목과 입력한 값이 일치하지 않습니다.",
+                        """{"fields":["STUDENT_NUMBER"],"studentNumber":1102}""" to "지원하지 않는 변경 항목입니다.",
+                        """{"fields":["MAJOR_CLUB"],"majorClubId":1.5}""" to "동아리 ID는 양의 정수로 입력해야 합니다.",
+                        """{"fields":[]}""" to "변경할 항목을 선택해야 합니다.",
+                        """{"fields":["DORMITORY_ROOM_NUMBER"],"dormitoryRoomNumber":519}""" to "기숙사 호실은 201부터 518까지 입력해야 합니다.",
+                    ).forEach { (body, message) ->
+                        it("400 응답에 검증 사유를 담는다 $body") {
+                            val request = mapper.readTree(body)
+
+                            val error = shouldThrow<ExpectedException> { controller.apply(request) }
+                            val response = handler.expectedException(error)
+
+                            response.statusCode shouldBe HttpStatus.BAD_REQUEST
+                            response.body?.message shouldBe message
                         }
                     }
                 }

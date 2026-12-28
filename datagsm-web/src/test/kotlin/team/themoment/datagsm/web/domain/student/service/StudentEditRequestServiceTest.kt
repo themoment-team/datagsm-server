@@ -15,7 +15,6 @@ import team.themoment.datagsm.common.domain.club.entity.constant.ClubStatus
 import team.themoment.datagsm.common.domain.club.entity.constant.ClubType
 import team.themoment.datagsm.common.domain.club.repository.ClubJpaRepository
 import team.themoment.datagsm.common.domain.event.dto.internal.EventDispatchRequested
-import team.themoment.datagsm.common.domain.student.dto.request.ApplyStudentEditReqDto
 import team.themoment.datagsm.common.domain.student.dto.request.QueryStudentEditRequestReqDto
 import team.themoment.datagsm.common.domain.student.dto.request.RejectStudentEditReqDto
 import team.themoment.datagsm.common.domain.student.dto.response.StudentEditClubResDto
@@ -32,6 +31,7 @@ import team.themoment.datagsm.web.domain.student.service.impl.ModifyStudentServi
 import team.themoment.datagsm.web.domain.student.service.impl.StudentEditRequestServiceImpl
 import team.themoment.datagsm.web.global.security.provider.CurrentUserProvider
 import team.themoment.sdk.exception.ExpectedException
+import tools.jackson.databind.ObjectMapper
 import java.util.Optional
 
 class StudentEditRequestServiceTest :
@@ -42,7 +42,12 @@ class StudentEditRequestServiceTest :
         lateinit var publisher: ApplicationEventPublisher
         lateinit var service: StudentEditRequestService
         val saved = mutableListOf<StudentEditRequestJpaEntity>()
-        val roomRequest = ApplyStudentEditReqDto(setOf(StudentEditField.DORMITORY_ROOM_NUMBER), dormitoryRoomNumber = 405)
+        val mapper = ObjectMapper()
+
+        fun roomRequest(room: Int) = mapper.readTree("""{"fields":["DORMITORY_ROOM_NUMBER"],"dormitoryRoomNumber":$room}""")
+
+        val roomRequest = roomRequest(405)
+        val majorRequest = mapper.readTree("""{"fields":["MAJOR_CLUB"],"majorClubId":12}""")
         val reason = RejectStudentEditReqDto("신청 내용을 확인해 주십시오.")
 
         fun club(
@@ -101,9 +106,9 @@ class StudentEditRequestServiceTest :
                 context("신청할 수 없는 경우") {
                     it("현재 배정과 같은 값이나 유형이 다른 동아리를 거부한다") {
                         every { clubs.findAllById(listOf(9L)) } returns listOf(club(9L, ClubType.AUTONOMOUS_CLUB))
-                        val invalid = ApplyStudentEditReqDto(setOf(StudentEditField.MAJOR_CLUB), majorClubId = 9L)
+                        val invalid = mapper.readTree("""{"fields":["MAJOR_CLUB"],"majorClubId":9}""")
 
-                        shouldThrow<ExpectedException> { service.apply(roomRequest.copy(dormitoryRoomNumber = 301)) }
+                        shouldThrow<ExpectedException> { service.apply(roomRequest(301)) }
                         shouldThrow<ExpectedException> { service.apply(invalid) }.statusCode shouldBe HttpStatus.BAD_REQUEST
                         saved.size shouldBe 0
                     }
@@ -126,9 +131,7 @@ class StudentEditRequestServiceTest :
                         val targetLeader = StudentJpaEntity().apply { id = 15L }
                         target.leader = targetLeader
                         every { clubs.findAllById(listOf(12L)) } returns listOf(target)
-                        val dto = ApplyStudentEditReqDto(setOf(StudentEditField.MAJOR_CLUB), majorClubId = 12L)
-
-                        val request = service.apply(dto)
+                        val request = service.apply(majorRequest)
                         previous.leader shouldBe student
                         service.accept(request.id)
 
@@ -140,8 +143,7 @@ class StudentEditRequestServiceTest :
                     it("기존 호실과 자율동아리를 유지하고 전공동아리만 변경한다") {
                         val target = club(12L, ClubType.MAJOR_CLUB)
                         every { clubs.findAllById(listOf(12L)) } returns listOf(target)
-                        val dto = ApplyStudentEditReqDto(setOf(StudentEditField.MAJOR_CLUB), majorClubId = 12L)
-                        val id = service.apply(dto).id
+                        val id = service.apply(majorRequest).id
 
                         val result = service.accept(id)
 
@@ -157,7 +159,10 @@ class StudentEditRequestServiceTest :
                     it("선택한 항목만 반영하고 변경 이벤트를 한 번 발행한다") {
                         val previous = requireNotNull(student.autonomousClub)
                         previous.leader = student
-                        val dto = roomRequest.copy(fields = setOf(StudentEditField.DORMITORY_ROOM_NUMBER, StudentEditField.AUTONOMOUS_CLUB))
+                        val dto =
+                            mapper.readTree(
+                                """{"fields":["DORMITORY_ROOM_NUMBER","AUTONOMOUS_CLUB"],"dormitoryRoomNumber":405,"autonomousClubId":null}""",
+                            )
                         val id = service.apply(dto).id
                         student.githubId = "updated"
 
@@ -180,7 +185,7 @@ class StudentEditRequestServiceTest :
                 context("같은 항목의 대기 신청이 두 건이면") {
                     it("각각 승인하고 마지막으로 승인한 값을 반영한다") {
                         val first = service.apply(roomRequest)
-                        val second = service.apply(roomRequest.copy(dormitoryRoomNumber = 410))
+                        val second = service.apply(roomRequest(410))
 
                         service.accept(first.id)
                         val pending = service.get(second.id)
@@ -199,9 +204,8 @@ class StudentEditRequestServiceTest :
                         val previous = requireNotNull(student.majorClub)
                         previous.leader = student
                         val dto =
-                            roomRequest.copy(
-                                fields = setOf(StudentEditField.DORMITORY_ROOM_NUMBER, StudentEditField.MAJOR_CLUB),
-                                majorClubId = 9L,
+                            mapper.readTree(
+                                """{"fields":["DORMITORY_ROOM_NUMBER","MAJOR_CLUB"],"dormitoryRoomNumber":405,"majorClubId":9}""",
                             )
                         every { clubs.findAllById(listOf(9L)) } returns listOf(club(9L, ClubType.MAJOR_CLUB))
                         val id = service.apply(dto).id

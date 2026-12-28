@@ -1,6 +1,8 @@
 package team.themoment.datagsm.web.domain.student.controller
 
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.web.bind.annotation.GetMapping
@@ -18,6 +20,8 @@ import team.themoment.datagsm.common.domain.student.dto.response.StudentEditRequ
 import team.themoment.datagsm.common.domain.student.dto.response.StudentEditRequestResDto
 import team.themoment.datagsm.common.domain.student.dto.response.StudentResDto
 import team.themoment.datagsm.web.domain.student.service.StudentEditRequestService
+import tools.jackson.databind.JsonNode
+import io.swagger.v3.oas.annotations.parameters.RequestBody as ApiRequestBody
 
 @Tag(name = "Student Edit Request", description = "학생 본인 정보 변경 신청 및 관리자 심사")
 @RestController
@@ -25,10 +29,18 @@ import team.themoment.datagsm.web.domain.student.service.StudentEditRequestServi
 class StudentEditRequestController(
     private val studentEditRequestService: StudentEditRequestService,
 ) {
-    @Operation(summary = "내 정보 변경 신청", description = "호실과 동아리 변경을 신청합니다. 동아리 ID를 null로 보내면 소속 해제를 신청합니다.")
+    @Operation(
+        summary = "내 정보 변경 신청",
+        description = "호실과 동아리 변경을 신청합니다. 동아리 ID를 null로 보내면 소속 해제를 신청합니다.",
+        requestBody =
+            ApiRequestBody(
+                required = true,
+                content = [Content(schema = Schema(implementation = ApplyStudentEditReqDto::class))],
+            ),
+    )
     @PostMapping("/me/requests")
     fun apply(
-        @Valid @RequestBody reqDto: ApplyStudentEditReqDto,
+        @RequestBody reqDto: JsonNode,
     ): ApplyStudentEditResDto = studentEditRequestService.apply(reqDto)
 
     @Operation(summary = "학생 정보 변경 신청 목록 조회", description = "관리자가 이름·학번, 상태, 변경 항목으로 신청을 검색합니다.")

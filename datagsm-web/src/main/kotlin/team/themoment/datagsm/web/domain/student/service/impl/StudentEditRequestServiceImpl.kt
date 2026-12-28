@@ -26,6 +26,7 @@ import team.themoment.datagsm.web.domain.student.service.ModifyStudentService
 import team.themoment.datagsm.web.domain.student.service.StudentEditRequestService
 import team.themoment.datagsm.web.global.security.provider.CurrentUserProvider
 import team.themoment.sdk.exception.ExpectedException
+import tools.jackson.databind.JsonNode
 import java.time.LocalDateTime
 
 @Service
@@ -36,7 +37,8 @@ class StudentEditRequestServiceImpl(
     private val modifyStudentService: ModifyStudentService,
 ) : StudentEditRequestService {
     @Transactional
-    override fun apply(reqDto: ApplyStudentEditReqDto): ApplyStudentEditResDto {
+    override fun apply(body: JsonNode): ApplyStudentEditResDto {
+        val reqDto = parseRequest(body)
         val applicant = currentUserProvider.getCurrentStudent()
         validateStudent(applicant)
         val currentRoom = applicant.dormitoryRoomNumber?.dormitoryRoomNumber
@@ -122,6 +124,43 @@ class StudentEditRequestServiceImpl(
         request.requestStatus = StudentEditStatus.REJECTED
         request.rejectReason = reqDto.reason.trim()
         request.processedAt = LocalDateTime.now()
+    }
+
+    private fun parseRequest(body: JsonNode): ApplyStudentEditReqDto {
+        val selected = body.path("fields")
+        if (!selected.isArray || selected.isEmpty) {
+            throw ExpectedException("변경할 항목을 선택해야 합니다.", HttpStatus.BAD_REQUEST)
+        }
+        val fields =
+            selected.mapTo(mutableSetOf()) { node ->
+                StudentEditField.entries.find { it.name == node.asString() }
+                    ?: throw ExpectedException("지원하지 않는 변경 항목입니다.", HttpStatus.BAD_REQUEST)
+            }
+        // 명시적인 null만 소속 해제로 처리한다.
+        if (body.propertyNames() != fields.map { it.key }.toSet() + "fields") {
+            throw ExpectedException("선택한 항목과 입력한 값이 일치하지 않습니다.", HttpStatus.BAD_REQUEST)
+        }
+        val room = body.get("dormitoryRoomNumber")
+        if (room != null && (!room.isIntegralNumber || !room.canConvertToInt())) {
+            throw ExpectedException("기숙사 호실은 정수로 입력해야 합니다.", HttpStatus.BAD_REQUEST)
+        }
+        val roomNumber = room?.intValue()
+        if (roomNumber != null && roomNumber !in 201..518) {
+            throw ExpectedException("기숙사 호실은 201부터 518까지 입력해야 합니다.", HttpStatus.BAD_REQUEST)
+        }
+        return ApplyStudentEditReqDto(fields, roomNumber, clubId(body, "majorClubId"), clubId(body, "autonomousClubId"))
+    }
+
+    private fun clubId(
+        body: JsonNode,
+        key: String,
+    ): Long? {
+        val id = body.get(key) ?: return null
+        if (id.isNull) return null
+        if (!id.isIntegralNumber || !id.canConvertToLong() || id.longValue() <= 0) {
+            throw ExpectedException("동아리 ID는 양의 정수로 입력해야 합니다.", HttpStatus.BAD_REQUEST)
+        }
+        return id.longValue()
     }
 
     private fun pendingRequest(requestId: Long): StudentEditRequestJpaEntity {
