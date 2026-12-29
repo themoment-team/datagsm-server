@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component
 import team.themoment.datagsm.common.domain.account.entity.constant.AccountRole
 import team.themoment.datagsm.common.domain.client.entity.constant.OAuthScope
 import team.themoment.datagsm.common.global.data.OauthEnvironment
+import team.themoment.datagsm.common.global.security.util.OpaqueTokenHashUtil
 import team.themoment.datagsm.oauth.authorization.global.data.OauthJwtProvisionEnvironment
 import team.themoment.datagsm.oauth.authorization.global.security.authentication.OauthAuthenticationToken
 import team.themoment.datagsm.oauth.authorization.global.security.authentication.principal.OauthUserPrincipal
@@ -140,7 +141,7 @@ class JwtProvider(
             claims["clientId"] as? String
                 ?: throw ExpectedException("토큰에 클라이언트 아이디가 존재하지 않습니다.", HttpStatus.UNAUTHORIZED)
         val scopes = getScopesFromClaims(claims)
-        return OauthAuthenticationToken(OauthUserPrincipal(email, clientId), scopes)
+        return OauthAuthenticationToken(OauthUserPrincipal(email, clientId, OpaqueTokenHashUtil.hash(token)), scopes)
     }
 
     fun validateToken(token: String): Boolean =

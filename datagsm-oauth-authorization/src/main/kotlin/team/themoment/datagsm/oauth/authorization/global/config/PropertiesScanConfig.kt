@@ -6,6 +6,7 @@ import team.themoment.datagsm.common.global.data.CorsEnvironment
 import team.themoment.datagsm.common.global.data.OAuthClientRateLimitEnvironment
 import team.themoment.datagsm.common.global.data.OauthEnvironment
 import team.themoment.datagsm.common.global.data.PasswordResetRateLimitEnvironment
+import team.themoment.datagsm.oauth.authorization.global.data.MfaEnvironment
 import team.themoment.datagsm.oauth.authorization.global.data.OauthJwtProvisionEnvironment
 
 @Configuration
@@ -13,6 +14,7 @@ import team.themoment.datagsm.oauth.authorization.global.data.OauthJwtProvisionE
     CorsEnvironment::class,
     OauthJwtProvisionEnvironment::class,
     OauthEnvironment::class,
+    MfaEnvironment::class,
     PasswordResetRateLimitEnvironment::class,
     OAuthClientRateLimitEnvironment::class,
 )

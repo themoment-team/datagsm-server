@@ -97,6 +97,20 @@ spring:
         capacity: 10
         refill-tokens: 10
         refill-duration-minutes: 10
+      mfa-send:
+        capacity: 3
+        refill-tokens: 3
+        refill-duration-minutes: 10
+      mfa-verify:
+        capacity: 5
+        refill-tokens: 5
+        refill-duration-minutes: 10
+    mfa:
+      # 바꾸면 이미 등록된 패스키를 모두 쓸 수 없게 된다.
+      rp-id: ${MFA_RP_ID:localhost}
+      allowed-origins: ${MFA_ALLOWED_ORIGINS:http://localhost:3000}
+      # datagsm-web과 같은 값을 쓴다. 비어 있으면 /v1/mfa/**를 모두 거부한다.
+      allowed-client-ids: ${DATAGSM_WEB_ALLOWED_CLIENT_IDS:}
   web:
     error:
       whitelabel:

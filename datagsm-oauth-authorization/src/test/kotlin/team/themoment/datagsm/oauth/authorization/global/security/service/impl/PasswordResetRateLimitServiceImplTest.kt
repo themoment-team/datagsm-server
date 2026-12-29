@@ -43,6 +43,8 @@ class PasswordResetRateLimitServiceImplTest :
                             signupSend = defaultConfig,
                             signupCheck = defaultConfig,
                             login = defaultConfig,
+                            mfaSend = defaultConfig,
+                            mfaVerify = defaultConfig,
                         )
 
                     PasswordResetRateLimitType.entries.forEach { type ->
@@ -67,6 +69,8 @@ class PasswordResetRateLimitServiceImplTest :
                             signupSend = defaultConfig,
                             signupCheck = defaultConfig,
                             login = defaultConfig,
+                            mfaSend = defaultConfig,
+                            mfaVerify = defaultConfig,
                         )
 
                     lateinit var mockBucketBuilder: RemoteBucketBuilder<String>
@@ -149,6 +153,8 @@ class PasswordResetRateLimitServiceImplTest :
                             signupSend = signupSendConfig,
                             signupCheck = signupCheckConfig,
                             login = loginConfig,
+                            mfaSend = loginConfig,
+                            mfaVerify = loginConfig,
                         )
                     val service = PasswordResetRateLimitServiceImpl(mockProxyManager, environment)
 
@@ -193,6 +199,8 @@ class PasswordResetRateLimitServiceImplTest :
                             signupSend = defaultConfig,
                             signupCheck = defaultConfig,
                             login = defaultConfig,
+                            mfaSend = defaultConfig,
+                            mfaVerify = defaultConfig,
                         )
 
                     it("정규화된 같은 버킷 키를 사용해야 한다") {
@@ -222,6 +230,8 @@ class PasswordResetRateLimitServiceImplTest :
                         signupSend = defaultConfig,
                         signupCheck = defaultConfig,
                         login = defaultConfig,
+                        mfaSend = defaultConfig,
+                        mfaVerify = defaultConfig,
                     )
 
                 context("rate limit이 활성화되어 있을 때") {
