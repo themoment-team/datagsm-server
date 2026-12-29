@@ -17,6 +17,7 @@ import team.themoment.datagsm.common.domain.account.repository.PasswordResetCode
 import team.themoment.datagsm.oauth.authorization.domain.account.service.impl.CheckPasswordResetCodeServiceImpl
 import team.themoment.datagsm.oauth.authorization.domain.account.service.impl.ModifyPasswordServiceImpl
 import team.themoment.datagsm.oauth.authorization.domain.account.service.impl.SendPasswordResetEmailServiceImpl
+import team.themoment.datagsm.oauth.authorization.global.data.MfaEnvironment
 import team.themoment.datagsm.oauth.authorization.global.service.EmailSenderService
 import java.util.Optional
 
@@ -66,6 +67,10 @@ class PasswordResetEmailCaseTest :
                         mockk(relaxed = true),
                         mockk(relaxed = true),
                         mockk(relaxed = true),
+                        mockk(),
+                        mockk(),
+                        mockk(),
+                        MfaEnvironment(false, "datagsm.kr", emptySet(), emptySet()),
                     ).execute(ChangePasswordReqDto("uSER@gsm.hs.kr", code, "new-password"))
 
                     // Then

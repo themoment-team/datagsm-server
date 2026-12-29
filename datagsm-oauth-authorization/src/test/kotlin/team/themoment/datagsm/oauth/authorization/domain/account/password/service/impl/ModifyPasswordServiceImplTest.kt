@@ -22,6 +22,7 @@ import team.themoment.datagsm.common.domain.oauth.entity.OauthRefreshTokenRedisE
 import team.themoment.datagsm.common.domain.oauth.repository.IdpSessionRedisRepository
 import team.themoment.datagsm.common.domain.oauth.repository.OauthRefreshTokenRedisRepository
 import team.themoment.datagsm.oauth.authorization.domain.account.service.impl.ModifyPasswordServiceImpl
+import team.themoment.datagsm.oauth.authorization.global.data.MfaEnvironment
 import team.themoment.sdk.exception.ExpectedException
 import java.util.Optional
 
@@ -45,6 +46,10 @@ class ModifyPasswordServiceImplTest :
                 idpSessionRedisRepository,
                 trustedDeviceRedisRepository,
                 mfaLoginRedisRepository,
+                mockk(),
+                mockk(),
+                mockk(),
+                MfaEnvironment(enabled = false, rpId = "datagsm.kr", allowedOrigins = emptySet(), allowedClientIds = emptySet()),
             )
 
         Given("verified가 false일 때") {
