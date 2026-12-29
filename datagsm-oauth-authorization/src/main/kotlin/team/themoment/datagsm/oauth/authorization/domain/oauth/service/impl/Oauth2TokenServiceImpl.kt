@@ -315,7 +315,7 @@ class Oauth2TokenServiceImpl(
             ?: throw OAuthException.InvalidClient("존재하지 않는 클라이언트입니다.")
 
     // scope 생략 시 client의 허용 scope를 모두 부여한다. authorization_code와 달리 opt-in scope도 제외하지 않는다.
-    // 사용자 동의 없이 client 등록 때 승인된 scope만 쓰는 방식이고, 생략을 막으면 기존 client가 깨질 수 있어 의도적으로 유지한다.
+    // 사용자 동의 절차가 없고, client가 허용 scope를 모두 명시해 요청해도 결과가 같다. 생략을 막으면 기존 client가 깨질 수 있어 의도적으로 유지한다.
     private fun calculateGrantedScopes(
         clientScopes: Set<String>,
         requestedScopes: Set<String>,
