@@ -32,15 +32,7 @@ class MfaAuthenticator(
         boundTokenHash: String,
         emailTemplate: EmailTemplate,
     ): MfaChallengeResDto {
-        if (passkeyJpaRepository.existsByAccountId(requireNotNull(account.id))) {
-            val secret = passkeyAuthenticator.generateChallenge()
-            val challenge = mfaChallengeManager.create(purpose, MfaMethod.PASSKEY, account.email, boundTokenHash, secret)
-            return MfaChallengeResDto(
-                challengeId = challenge.id,
-                method = challenge.method,
-                publicKey = passkeyAuthenticator.createAuthenticationOptions(account, secret),
-            )
-        }
+        requestPasskey(account, purpose, boundTokenHash)?.let { return it }
 
         if (!passwordResetRateLimitService.tryConsume(account.email, PasswordResetRateLimitType.MFA_SEND).consumed) {
             throw ExpectedException("인증 코드 발송 횟수를 초과했습니다. 잠시 후 다시 시도해주세요.", HttpStatus.TOO_MANY_REQUESTS)
@@ -49,6 +41,23 @@ class MfaAuthenticator(
         val challenge = mfaChallengeManager.create(purpose, MfaMethod.EMAIL, account.email, boundTokenHash, code)
         emailSenderService.sendEmail(account.email, emailTemplate, code)
         return MfaChallengeResDto(challengeId = challenge.id, method = challenge.method, publicKey = null)
+    }
+
+    /** 등록된 패스키가 없으면 null을 반환한다. */
+    fun requestPasskey(
+        account: AccountJpaEntity,
+        purpose: MfaChallengePurpose,
+        boundTokenHash: String,
+    ): MfaChallengeResDto? {
+        if (!passkeyJpaRepository.existsByAccountId(requireNotNull(account.id))) return null
+
+        val secret = passkeyAuthenticator.generateChallenge()
+        val challenge = mfaChallengeManager.create(purpose, MfaMethod.PASSKEY, account.email, boundTokenHash, secret)
+        return MfaChallengeResDto(
+            challengeId = challenge.id,
+            method = challenge.method,
+            publicKey = passkeyAuthenticator.createAuthenticationOptions(account, secret),
+        )
     }
 
     fun verify(
