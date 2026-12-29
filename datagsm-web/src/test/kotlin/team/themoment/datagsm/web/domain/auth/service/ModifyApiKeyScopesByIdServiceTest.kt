@@ -13,6 +13,7 @@ import team.themoment.datagsm.common.domain.auth.dto.request.ModifyApiKeyScopesR
 import team.themoment.datagsm.common.domain.auth.entity.ApiKey
 import team.themoment.datagsm.common.domain.auth.repository.ApiKeyJpaRepository
 import team.themoment.datagsm.web.domain.auth.service.impl.ModifyApiKeyScopesByIdServiceImpl
+import team.themoment.datagsm.web.global.security.provider.CurrentUserProvider
 import team.themoment.sdk.exception.ExpectedException
 import java.time.LocalDateTime
 import java.util.Optional
@@ -22,7 +23,9 @@ class ModifyApiKeyScopesByIdServiceTest :
     DescribeSpec({
 
         val mockApiKeyRepository = mockk<ApiKeyJpaRepository>()
-        val modifyApiKeyScopesByIdService = ModifyApiKeyScopesByIdServiceImpl(mockApiKeyRepository)
+        val mockCurrentUserProvider = mockk<CurrentUserProvider>()
+        val modifyApiKeyScopesByIdService =
+            ModifyApiKeyScopesByIdServiceImpl(mockApiKeyRepository, mockCurrentUserProvider)
 
         fun apiKeyOwnedBy(ownerRole: AccountRole): ApiKey =
             ApiKey().apply {
@@ -40,6 +43,10 @@ class ModifyApiKeyScopesByIdServiceTest :
                 scopes = setOf("student:read")
                 description = "테스트용 API 키"
             }
+
+        beforeEach {
+            every { mockCurrentUserProvider.getCurrentAccount() } returns AccountJpaEntity().apply { id = 2L }
+        }
 
         afterEach {
             clearAllMocks()
