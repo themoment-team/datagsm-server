@@ -59,7 +59,10 @@ class ModifyStudentExcelServiceTest :
                 ModifyStudentExcelServiceImpl(mockStudentRepository, mockClubRepository, mockApplicationEventPublisher)
         }
 
-        fun createValidExcelFile(role: String = "일반학생"): ByteArray {
+        fun createValidExcelFile(
+            role: String = "일반학생",
+            major: String = "SW개발과",
+        ): ByteArray {
             val workbook = XSSFWorkbook()
 
             val sheet1 = workbook.createSheet("1학년")
@@ -78,7 +81,7 @@ class ModifyStudentExcelServiceTest :
             data1.createCell(NAME_COL_IDX).setCellValue("홍길동")
             data1.createCell(STUDENT_NUMBER_COL_IDX).setCellValue("1101")
             data1.createCell(EMAIL_COL_IDX).setCellValue("hong@gsm.hs.kr")
-            data1.createCell(MAJOR_COL_IDX).setCellValue("SW개발과")
+            data1.createCell(MAJOR_COL_IDX).setCellValue(major)
             data1.createCell(MAJOR_CLUB_COL_IDX).setCellValue("SW개발동아리")
             data1.createCell(AUTONOMOUS_COL_IDX).setCellValue("창체동아리B")
             data1.createCell(DORMITORY_ROOM_NUMBER_COL_IDX).setCellValue("301")
@@ -653,13 +656,15 @@ class ModifyStudentExcelServiceTest :
                 }
 
                 context("소속이 졸업생이나 자퇴생일 때") {
-                    fun createFile(role: StudentRole) =
-                        MockMultipartFile(
-                            "file",
-                            "students.xlsx",
-                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                            createValidExcelFile(role.value),
-                        )
+                    fun createFile(
+                        role: StudentRole,
+                        major: String = "SW개발과",
+                    ) = MockMultipartFile(
+                        "file",
+                        "students.xlsx",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        createValidExcelFile(role.value, major),
+                    )
 
                     fun stubStudent(currentRole: StudentRole) {
                         val student =
@@ -719,6 +724,29 @@ class ModifyStudentExcelServiceTest :
                         verify(exactly = 1) {
                             mockStudentRepository.bulkUpdateStudentFields(match { it.single().role == StudentRole.WITHDRAWN })
                         }
+                    }
+
+                    it("이미 자퇴생인 학생의 학과가 비어 있어도 업로드에 성공해야 한다") {
+                        stubStudent(StudentRole.WITHDRAWN)
+
+                        val result = modifyStudentExcelService.execute(createFile(StudentRole.WITHDRAWN, major = ""))
+
+                        result.code shouldBe HttpStatus.OK.value()
+                        verify(exactly = 1) {
+                            mockStudentRepository.bulkUpdateStudentFields(match { it.single().major == null })
+                        }
+                    }
+
+                    it("재학생의 학과가 비어 있으면 거부해야 한다") {
+                        stubStudent(StudentRole.GENERAL_STUDENT)
+
+                        val exception =
+                            shouldThrow<ExpectedException> {
+                                modifyStudentExcelService.execute(createFile(StudentRole.GENERAL_STUDENT, major = ""))
+                            }
+
+                        exception.message shouldBe "필수 항목이 비어있습니다."
+                        verify(exactly = 0) { mockStudentRepository.bulkUpdateStudentFields(any()) }
                     }
                 }
 
