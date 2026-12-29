@@ -42,8 +42,9 @@ class RegisterPasskeyServiceImpl(
                 .findByEmail(principal.email)
                 .orElseThrow { ExpectedException("계정을 찾을 수 없습니다.", HttpStatus.NOT_FOUND) }
 
-        val record = passkeyAuthenticator.register(account, challenge.secret, reqDto.label, reqDto.credential)
+        // 저장한 뒤에 소비하면 동시에 들어온 같은 요청이 credential_id 중복으로 500이 된다.
         mfaChallengeManager.consume(challenge)
+        val record = passkeyAuthenticator.register(account, challenge.secret, reqDto.label, reqDto.credential)
         val passkey = passkeyJpaRepository.findByCredentialId(record.credentialId.bytes).orElseThrow()
 
         emailSenderService.sendEmail(account.email, EmailTemplate.PASSKEY_REGISTERED)

@@ -107,7 +107,7 @@ class MfaController(
         @AuthenticationPrincipal principal: OauthUserPrincipal,
     ): MfaChallengeResDto = createPasskeyOptionsService.execute(principal)
 
-    @Operation(summary = "패스키 등록", description = "패스키를 등록하고 계정 이메일로 알립니다. 등록 후에는 이메일 코드 대신 패스키로만 추가 인증할 수 있습니다.")
+    @Operation(summary = "패스키 등록", description = "패스키를 등록하고 계정 이메일로 알립니다. 등록 후에는 이메일 코드 대신 패스키로만 추가 인증할 수 있습니다. 실패하면 등록 옵션을 다시 발급받아야 합니다.")
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "등록 성공"),
