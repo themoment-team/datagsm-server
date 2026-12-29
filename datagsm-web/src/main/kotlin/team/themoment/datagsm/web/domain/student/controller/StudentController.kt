@@ -311,14 +311,14 @@ class StudentController(
         summary = "학생 정보 수정 요청 등록",
         description =
             "선택한 학생에게 정보 수정 요청을 등록하고 요청 필드를 즉시 초기화합니다. 커밋 후 비동기로 대상 학생 계정의 SSO 세션과 refresh token을 " +
-                "폐기합니다. 이미 발급된 access token은 만료까지 유효합니다. (ADMIN, ROOT 권한 필요)",
+                "폐기합니다. 이미 발급된 access token은 만료까지 유효합니다. 졸업생·자퇴생이 포함되면 전체 요청을 거부합니다. (ADMIN, ROOT 권한 필요)",
     )
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "401", description = "인증 정보가 없거나 유효하지 않음", content = [Content()]),
             ApiResponse(responseCode = "204", description = "요청 등록 성공", content = [Content()]),
             ApiResponse(responseCode = "403", description = "ADMIN, ROOT 권한이 없음", content = [Content()]),
-            ApiResponse(responseCode = "400", description = "잘못된 요청 (검증 실패)", content = [Content()]),
+            ApiResponse(responseCode = "400", description = "검증 실패 또는 졸업생·자퇴생이 포함됨", content = [Content()]),
             ApiResponse(responseCode = "404", description = "존재하지 않는 학생이 포함됨", content = [Content()]),
         ],
     )
