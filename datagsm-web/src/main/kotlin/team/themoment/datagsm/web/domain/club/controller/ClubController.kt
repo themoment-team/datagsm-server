@@ -30,6 +30,7 @@ import team.themoment.datagsm.web.domain.club.service.DeleteClubService
 import team.themoment.datagsm.web.domain.club.service.ModifyClubExcelService
 import team.themoment.datagsm.web.domain.club.service.ModifyClubService
 import team.themoment.datagsm.web.domain.club.service.QueryClubService
+import team.themoment.datagsm.web.global.security.mfa.RequireMfa
 
 @Tag(name = "Club", description = "동아리 관련 API")
 @RestController
@@ -135,6 +136,7 @@ class ClubController(
             ApiResponse(responseCode = "403", description = "관리자 권한 부족", content = [Content()]),
         ],
     )
+    @RequireMfa
     @GetMapping("/exports/excel")
     fun downloadClubExcel(): ResponseEntity<ByteArray> = createClubExcelService.execute()
 
@@ -154,6 +156,7 @@ class ClubController(
             ApiResponse(responseCode = "403", description = "관리자 권한 부족", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PostMapping("/imports")
     fun uploadClubExcel(
         @Parameter(description = "필수 6열 헤더를 포함한 전체 동아리 XLSX 또는 XLS 파일", required = true)

@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.springframework.http.HttpStatus
 import team.themoment.datagsm.common.domain.account.entity.AccountJpaEntity
 import team.themoment.datagsm.common.domain.account.entity.constant.AccountRole
 import team.themoment.datagsm.common.domain.application.entity.ApplicationJpaEntity
@@ -16,6 +17,7 @@ import team.themoment.datagsm.common.domain.client.entity.ClientJpaEntity
 import team.themoment.datagsm.common.domain.client.repository.ClientJpaRepository
 import team.themoment.datagsm.web.domain.client.service.impl.ModifyClientServiceImpl
 import team.themoment.datagsm.web.domain.client.validator.OauthScopeValidator
+import team.themoment.datagsm.web.global.security.mfa.MfaGuard
 import team.themoment.datagsm.web.global.security.provider.CurrentUserProvider
 import team.themoment.sdk.exception.ExpectedException
 
@@ -25,6 +27,7 @@ class ModifyClientServiceTest :
         lateinit var mockClientRepository: ClientJpaRepository
         lateinit var mockCurrentUserProvider: CurrentUserProvider
         lateinit var mockOAuthScopeJpaRepository: OAuthScopeJpaRepository
+        lateinit var mockMfaGuard: MfaGuard
         lateinit var modifyClientService: ModifyClientService
 
         fun buildScopeList(vararg scopes: String): List<OAuthScopeJpaEntity> =
@@ -40,11 +43,13 @@ class ModifyClientServiceTest :
             mockClientRepository = mockk<ClientJpaRepository>()
             mockCurrentUserProvider = mockk<CurrentUserProvider>()
             mockOAuthScopeJpaRepository = mockk<OAuthScopeJpaRepository>()
+            mockMfaGuard = mockk(relaxUnitFun = true)
             modifyClientService =
                 ModifyClientServiceImpl(
                     mockClientRepository,
                     mockCurrentUserProvider,
                     OauthScopeValidator(mockOAuthScopeJpaRepository),
+                    mockMfaGuard,
                 )
         }
 
@@ -103,6 +108,43 @@ class ModifyClientServiceTest :
 
                         result.scopes shouldBe setOf("self:read")
                         verify(exactly = 0) { mockOAuthScopeJpaRepository.findAllByApplicationIdIn(any()) }
+                    }
+                }
+
+                context("추가 인증이 필요한 값인지 확인할 때") {
+                    beforeEach {
+                        every { mockClientRepository.findByIdForUpdate(clientId) } returns existingClient
+                        every { mockCurrentUserProvider.getCurrentAccount() } returns ownerAccount
+                        every { mockOAuthScopeJpaRepository.findAllByApplicationIdIn(any()) } returns
+                            buildScopeList("self:read", "self:write")
+                    }
+
+                    it("이름만 바뀌고 나머지 값은 그대로 보냈으면 요구하지 않는다") {
+                        modifyClientService.execute(
+                            clientId,
+                            ModifyClientReqDto(
+                                clientName = "새 이름",
+                                redirectUrls = setOf("https://example.com"),
+                                scopes = setOf("self:read"),
+                            ),
+                        )
+
+                        verify(exactly = 0) { mockMfaGuard.require() }
+                    }
+
+                    listOf(
+                        "redirectUrls" to ModifyClientReqDto(redirectUrls = setOf("https://evil.example")),
+                        "scopes" to ModifyClientReqDto(scopes = setOf("self:read", "self:write")),
+                    ).forEach { (name, reqDto) ->
+                        it("$name 값이 바뀌었는데 추가 인증이 없으면 아무것도 바꾸지 않는다") {
+                            // Given
+                            every { mockMfaGuard.require() } throws ExpectedException("추가 인증 필요", HttpStatus.PRECONDITION_REQUIRED)
+
+                            // When & Then
+                            shouldThrow<ExpectedException> { modifyClientService.execute(clientId, reqDto) }
+                            existingClient.redirectUrls shouldBe setOf("https://example.com")
+                            existingClient.scopes shouldBe setOf("self:read")
+                        }
                     }
                 }
 

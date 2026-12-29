@@ -10,6 +10,7 @@ import team.themoment.datagsm.common.global.data.ProjectIconStorageEnvironment
 import team.themoment.datagsm.common.global.data.PublicApiRateLimitEnvironment
 import team.themoment.datagsm.common.global.storage.ProjectIconUrlResolver
 import team.themoment.datagsm.web.global.data.HarnessEnvironment
+import team.themoment.datagsm.web.global.data.MfaEnvironment
 import team.themoment.datagsm.web.global.data.OauthJwtVerificationEnvironment
 import team.themoment.datagsm.web.global.data.ServerHealthCheckEnvironment
 
@@ -19,6 +20,7 @@ import team.themoment.datagsm.web.global.data.ServerHealthCheckEnvironment
     CorsEnvironment::class,
     HarnessEnvironment::class,
     IconUploadRateLimitEnvironment::class,
+    MfaEnvironment::class,
     OauthJwtVerificationEnvironment::class,
     ProjectIconStorageEnvironment::class,
     PublicApiRateLimitEnvironment::class,

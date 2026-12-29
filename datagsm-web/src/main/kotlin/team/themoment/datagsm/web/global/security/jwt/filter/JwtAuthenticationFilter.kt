@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletResponse
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.util.AntPathMatcher
 import org.springframework.web.filter.OncePerRequestFilter
+import team.themoment.datagsm.common.global.security.util.OpaqueTokenHashUtil
 import team.themoment.datagsm.common.global.security.util.SecurityFilterResponseUtil
 import team.themoment.datagsm.web.global.security.authentication.WebUserAuthenticationToken
 import team.themoment.datagsm.web.global.security.authentication.principal.WebUserPrincipal
@@ -66,7 +67,7 @@ class JwtAuthenticationFilter(
 
             val authentication =
                 WebUserAuthenticationToken(
-                    WebUserPrincipal(email),
+                    WebUserPrincipal(email, OpaqueTokenHashUtil.hash(token)),
                     authorities,
                 )
 

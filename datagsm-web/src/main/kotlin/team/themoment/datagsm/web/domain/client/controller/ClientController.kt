@@ -31,6 +31,7 @@ import team.themoment.datagsm.web.domain.client.service.QueryAvailableOauthScope
 import team.themoment.datagsm.web.domain.client.service.QueryClientUsageService
 import team.themoment.datagsm.web.domain.client.service.QueryMyClientService
 import team.themoment.datagsm.web.domain.client.service.SearchClientService
+import team.themoment.datagsm.web.global.security.mfa.RequireMfa
 import team.themoment.sdk.response.CommonApiResponse
 
 @Tag(name = "Client", description = "OAuth 클라이언트 관련 API")
@@ -128,6 +129,7 @@ class ClientController(
             ApiResponse(responseCode = "401", description = "인증되지 않은 요청", content = [Content()]),
             ApiResponse(responseCode = "403", description = "권한이 없는 요청", content = [Content()]),
             ApiResponse(responseCode = "404", description = "클라이언트를 찾을 수 없음", content = [Content()]),
+            ApiResponse(responseCode = "428", description = "추가 인증 필요 (redirectUrls나 scopes가 바뀔 때만)", content = [Content()]),
         ],
     )
     @PatchMapping("/{clientId}")
@@ -145,6 +147,7 @@ class ClientController(
             ApiResponse(responseCode = "404", description = "클라이언트를 찾을 수 없음", content = [Content()]),
         ],
     )
+    @RequireMfa
     @DeleteMapping("/{clientId}")
     fun deleteClient(
         @PathVariable clientId: String,

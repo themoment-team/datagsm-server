@@ -9,6 +9,7 @@ import team.themoment.datagsm.common.domain.client.dto.response.ClientResDto
 import team.themoment.datagsm.common.domain.client.repository.ClientJpaRepository
 import team.themoment.datagsm.web.domain.client.service.ModifyClientService
 import team.themoment.datagsm.web.domain.client.validator.OauthScopeValidator
+import team.themoment.datagsm.web.global.security.mfa.MfaGuard
 import team.themoment.datagsm.web.global.security.provider.CurrentUserProvider
 import team.themoment.sdk.exception.ExpectedException
 
@@ -17,6 +18,7 @@ class ModifyClientServiceImpl(
     private val clientJpaRepository: ClientJpaRepository,
     private val currentUserProvider: CurrentUserProvider,
     private val oauthScopeValidator: OauthScopeValidator,
+    private val mfaGuard: MfaGuard,
 ) : ModifyClientService {
     @Transactional
     override fun execute(
@@ -43,6 +45,11 @@ class ModifyClientServiceImpl(
                 throw ExpectedException("OAuth 권한은 최소 1개 이상이어야 합니다.", HttpStatus.BAD_REQUEST)
             }
             oauthScopeValidator.validate(it)
+        }
+
+        // 화면이 바꾸지 않은 값도 함께 보내므로, 토큰을 가로채거나 권한을 넓힐 수 있는 값이 실제로 바뀔 때만 요구한다.
+        if ((reqDto.redirectUrls ?: client.redirectUrls) != client.redirectUrls || (reqDto.scopes ?: client.scopes) != client.scopes) {
+            mfaGuard.require()
         }
 
         client.apply {

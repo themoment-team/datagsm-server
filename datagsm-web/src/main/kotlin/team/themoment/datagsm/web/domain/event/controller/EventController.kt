@@ -24,6 +24,7 @@ import team.themoment.datagsm.web.domain.event.service.CreateEventService
 import team.themoment.datagsm.web.domain.event.service.DeleteEventService
 import team.themoment.datagsm.web.domain.event.service.ModifyEventService
 import team.themoment.datagsm.web.domain.event.service.QueryEventService
+import team.themoment.datagsm.web.global.security.mfa.RequireMfa
 import team.themoment.sdk.response.CommonApiResponse
 
 @Tag(name = "Event", description = "Event 관련 API")
@@ -44,6 +45,7 @@ class EventController(
             ApiResponse(responseCode = "404", description = "계정을 찾을 수 없음", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PostMapping
     fun createEvent(
         @RequestBody @Valid reqDto: CreateEventReqDto,
@@ -74,6 +76,7 @@ class EventController(
             ApiResponse(responseCode = "404", description = "계정 또는 현재 계정이 소유한 Event를 찾을 수 없음", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PatchMapping("/{eventId}")
     fun updateEvent(
         @Parameter(description = "Event ID") @PathVariable eventId: Long,
@@ -88,6 +91,7 @@ class EventController(
             ApiResponse(responseCode = "404", description = "계정 또는 현재 계정이 소유한 Event를 찾을 수 없음", content = [Content()]),
         ],
     )
+    @RequireMfa
     @DeleteMapping("/{eventId}")
     fun deleteEvent(
         @Parameter(description = "Event ID") @PathVariable eventId: Long,

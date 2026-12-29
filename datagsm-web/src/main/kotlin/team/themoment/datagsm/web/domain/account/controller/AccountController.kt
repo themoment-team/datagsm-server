@@ -28,6 +28,7 @@ import team.themoment.datagsm.web.domain.account.service.QueryAccountDetailServi
 import team.themoment.datagsm.web.domain.account.service.QueryAccountService
 import team.themoment.datagsm.web.domain.account.service.QueryMyInfoService
 import team.themoment.datagsm.web.domain.account.service.RejectTeacherAccountService
+import team.themoment.datagsm.web.global.security.mfa.RequireMfa
 
 @Tag(name = "Account", description = "계정 관련 API")
 @RestController
@@ -64,6 +65,7 @@ class AccountController(
             ApiResponse(responseCode = "404", description = "계정을 찾을 수 없음", content = [Content()]),
         ],
     )
+    @RequireMfa
     @DeleteMapping("/my")
     fun deleteMyAccount(
         @Valid @RequestBody reqDto: DeleteMyAccountReqDto,
@@ -107,6 +109,7 @@ class AccountController(
             ApiResponse(responseCode = "401", description = "인증 실패", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PatchMapping("/{accountId}/role")
     fun modifyAccountRole(
         @Parameter(description = "계정 ID") @PathVariable accountId: Long,
@@ -124,6 +127,7 @@ class AccountController(
             ApiResponse(responseCode = "401", description = "인증 실패", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PatchMapping("/{accountId}/approval")
     fun approveTeacherAccount(
         @Parameter(description = "계정 ID") @PathVariable accountId: Long,

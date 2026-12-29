@@ -20,6 +20,7 @@ import team.themoment.datagsm.common.domain.project.dto.response.ProjectDeletion
 import team.themoment.datagsm.common.domain.project.dto.response.ProjectDeletionRequestResDto
 import team.themoment.datagsm.web.domain.project.service.QueryProjectDeletionRequestService
 import team.themoment.datagsm.web.domain.project.service.ReviewProjectDeletionRequestService
+import team.themoment.datagsm.web.global.security.mfa.RequireMfa
 
 @Tag(name = "Project Deletion Request", description = "프로젝트 삭제 신청 심사 관련 어드민 API")
 @RestController
@@ -60,6 +61,7 @@ class ProjectDeletionRequestController(
             ApiResponse(responseCode = "409", description = "이미 처리된 신청", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PostMapping("/{requestId}/accept")
     fun acceptDeletionRequest(
         @Parameter(description = "삭제 신청 ID") @PathVariable requestId: Long,
