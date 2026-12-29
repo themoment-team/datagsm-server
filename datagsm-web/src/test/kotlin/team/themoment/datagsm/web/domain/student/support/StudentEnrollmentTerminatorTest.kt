@@ -18,10 +18,12 @@ import team.themoment.datagsm.common.domain.event.dto.payload.ClubEventObject
 import team.themoment.datagsm.common.domain.event.dto.payload.EventChangedData
 import team.themoment.datagsm.common.domain.event.dto.payload.EventStudentRef
 import team.themoment.datagsm.common.domain.event.entity.constant.EventType
+import team.themoment.datagsm.common.domain.student.entity.StudentDataEditRequestJpaEntity
 import team.themoment.datagsm.common.domain.student.entity.StudentJpaEntity
 import team.themoment.datagsm.common.domain.student.entity.StudentNumber
 import team.themoment.datagsm.common.domain.student.entity.constant.Sex
 import team.themoment.datagsm.common.domain.student.entity.constant.StudentRole
+import team.themoment.datagsm.common.domain.student.repository.StudentDataEditRequestJpaRepository
 import team.themoment.datagsm.common.domain.student.repository.StudentJpaRepository
 
 class StudentEnrollmentTerminatorTest :
@@ -59,10 +61,16 @@ class StudentEnrollmentTerminatorTest :
                     it("부장직을 해제하고 남은 부원만 담은 CLUB_UPDATED를 한 번 발행해야 한다") {
                         // Given
                         val studentJpaRepository = mockk<StudentJpaRepository>()
+                        val studentDataEditRequestJpaRepository = mockk<StudentDataEditRequestJpaRepository>(relaxed = true)
                         val clubJpaRepository = mockk<ClubJpaRepository>()
                         val applicationEventPublisher = mockk<ApplicationEventPublisher>()
                         val terminator =
-                            StudentEnrollmentTerminator(studentJpaRepository, clubJpaRepository, applicationEventPublisher)
+                            StudentEnrollmentTerminator(
+                                studentJpaRepository,
+                                studentDataEditRequestJpaRepository,
+                                clubJpaRepository,
+                                applicationEventPublisher,
+                            )
 
                         val majorClub = createClub(1L, "더모먼트", ClubType.MAJOR_CLUB)
                         val autonomousClub = createClub(2L, "밴드부", ClubType.AUTONOMOUS_CLUB)
@@ -115,10 +123,16 @@ class StudentEnrollmentTerminatorTest :
                     it("학생 정보만 초기화하고 CLUB_UPDATED는 발행하지 않아야 한다") {
                         // Given
                         val studentJpaRepository = mockk<StudentJpaRepository>()
+                        val studentDataEditRequestJpaRepository = mockk<StudentDataEditRequestJpaRepository>(relaxed = true)
                         val clubJpaRepository = mockk<ClubJpaRepository>()
                         val applicationEventPublisher = mockk<ApplicationEventPublisher>()
                         val terminator =
-                            StudentEnrollmentTerminator(studentJpaRepository, clubJpaRepository, applicationEventPublisher)
+                            StudentEnrollmentTerminator(
+                                studentJpaRepository,
+                                studentDataEditRequestJpaRepository,
+                                clubJpaRepository,
+                                applicationEventPublisher,
+                            )
                         val member =
                             createStudent(1L, "부원", StudentNumber(2, 1, 1)).apply {
                                 majorClub = createClub(1L, "더모먼트", ClubType.MAJOR_CLUB)
@@ -133,6 +147,42 @@ class StudentEnrollmentTerminatorTest :
                         member.majorClub shouldBe null
                         member.studentNumber shouldBe null
                         verify(exactly = 0) { applicationEventPublisher.publishEvent(any<EventDispatchRequested>()) }
+                    }
+                }
+
+                context("처리되지 않은 정보 수정 요청이 있는 학생을 졸업 처리할 때") {
+                    it("부장이 아니어도 해당 요청을 삭제해야 한다") {
+                        // Given
+                        val studentDataEditRequestJpaRepository = mockk<StudentDataEditRequestJpaRepository>()
+                        val clubJpaRepository = mockk<ClubJpaRepository>()
+                        val terminator =
+                            StudentEnrollmentTerminator(
+                                mockk<StudentJpaRepository>(),
+                                studentDataEditRequestJpaRepository,
+                                clubJpaRepository,
+                                mockk<ApplicationEventPublisher>(),
+                            )
+                        val students =
+                            listOf(
+                                createStudent(1L, "요청받은학생", StudentNumber(3, 1, 1)),
+                                createStudent(2L, "요청없는학생", StudentNumber(3, 1, 2)),
+                            )
+                        val editRequests =
+                            listOf(
+                                StudentDataEditRequestJpaEntity().apply {
+                                    studentId = 1L
+                                    requestStudentNumber = true
+                                },
+                            )
+                        every { clubJpaRepository.findAllByLeaderIn(students) } returns emptyList()
+                        every { studentDataEditRequestJpaRepository.findAllByStudentIdIn(listOf(1L, 2L)) } returns editRequests
+                        justRun { studentDataEditRequestJpaRepository.deleteAll(editRequests) }
+
+                        // When
+                        terminator.terminate(students, StudentRole.GRADUATE)
+
+                        // Then
+                        verify(exactly = 1) { studentDataEditRequestJpaRepository.deleteAll(editRequests) }
                     }
                 }
             }

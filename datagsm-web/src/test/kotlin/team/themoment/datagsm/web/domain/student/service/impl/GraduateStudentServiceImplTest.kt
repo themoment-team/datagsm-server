@@ -19,6 +19,7 @@ import team.themoment.datagsm.common.domain.student.entity.StudentNumber
 import team.themoment.datagsm.common.domain.student.entity.constant.Major
 import team.themoment.datagsm.common.domain.student.entity.constant.Sex
 import team.themoment.datagsm.common.domain.student.entity.constant.StudentRole
+import team.themoment.datagsm.common.domain.student.repository.StudentDataEditRequestJpaRepository
 import team.themoment.datagsm.common.domain.student.repository.StudentJpaRepository
 import team.themoment.datagsm.web.domain.student.support.StudentEnrollmentTerminator
 import team.themoment.sdk.exception.ExpectedException
@@ -32,7 +33,12 @@ class GraduateStudentServiceImplTest :
         val graduateStudentService =
             GraduateStudentServiceImpl(
                 studentJpaRepository,
-                StudentEnrollmentTerminator(studentJpaRepository, clubJpaRepository, applicationEventPublisher),
+                StudentEnrollmentTerminator(
+                    studentJpaRepository,
+                    mockk<StudentDataEditRequestJpaRepository>(relaxed = true),
+                    clubJpaRepository,
+                    applicationEventPublisher,
+                ),
                 applicationEventPublisher,
             )
 

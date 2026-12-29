@@ -12,16 +12,18 @@ import team.themoment.datagsm.common.domain.event.dto.payload.EventStudentRef
 import team.themoment.datagsm.common.domain.event.entity.constant.EventType
 import team.themoment.datagsm.common.domain.student.entity.StudentJpaEntity
 import team.themoment.datagsm.common.domain.student.entity.constant.StudentRole
+import team.themoment.datagsm.common.domain.student.repository.StudentDataEditRequestJpaRepository
 import team.themoment.datagsm.common.domain.student.repository.StudentJpaRepository
 
 /**
- * 졸업·자퇴로 학적이 끝난 학생의 재학 정보와 동아리 부장직을 정리한다.
+ * 졸업·자퇴로 학적이 끝난 학생의 재학 정보와 동아리 부장직, 처리되지 않은 정보 수정 요청을 정리한다.
  * 부장직이 해제된 동아리는 CLUB_UPDATED로 알리고, 부원만 빠진 동아리는 STUDENT_UPDATED로 알 수 있어 발행하지 않는다.
  * STUDENT_UPDATED는 호출하는 서비스가 발행하며, 그 서비스의 쓰기 트랜잭션 안에서 실행되어야 한다.
  */
 @Component
 class StudentEnrollmentTerminator(
     private val studentJpaRepository: StudentJpaRepository,
+    private val studentDataEditRequestJpaRepository: StudentDataEditRequestJpaRepository,
     private val clubJpaRepository: ClubJpaRepository,
     private val applicationEventPublisher: ApplicationEventPublisher,
 ) {
@@ -48,6 +50,10 @@ class StudentEnrollmentTerminator(
             student.majorClub = null
             student.autonomousClub = null
         }
+        // 요청이 남아 있으면 로그인할 때 학번·호실·동아리를 다시 입력받아 저장하므로 함께 삭제한다.
+        studentDataEditRequestJpaRepository.deleteAll(
+            studentDataEditRequestJpaRepository.findAllByStudentIdIn(students.mapNotNull { it.id }),
+        )
 
         if (ledClubs.isEmpty()) return
 
