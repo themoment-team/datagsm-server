@@ -129,6 +129,7 @@ class ModifyStudentExcelServiceImpl(
             excelData.mapNotNull { dto ->
                 dto.number?.let { number ->
                     val student = existingStudents.getValue(number)
+                    validateRoleChange(student.role, dto.role)
                     val majorClub =
                         dto.majorClub?.let { clubName ->
                             existingMajorClubs[clubName]
@@ -231,12 +232,7 @@ class ModifyStudentExcelServiceImpl(
                                 name = getRequiredString(row, 0, "학생 이름"),
                                 number = checkStudentNumber(getRequiredInt(row, 1, "학번")),
                                 email = getRequiredString(row, 2, "이메일"),
-                                major =
-                                    Major.fromMajor(getRequiredString(row, 3, "학과"))
-                                        ?: throw ExpectedException(
-                                            "학과는 'SW개발과', '스마트IoT과', '인공지능과' 중 하나여야 합니다.",
-                                            HttpStatus.BAD_REQUEST,
-                                        ),
+                                major = getMajor(row),
                                 majorClub = getOptionalString(row, 4),
                                 autonomousClub = getOptionalString(row, 5),
                                 dormitoryRoomNumber = getOptionalInt(row, 6),
@@ -259,6 +255,29 @@ class ModifyStudentExcelServiceImpl(
             }
             return data.toList()
         }
+    }
+
+    /** 다운로드한 파일에는 학번이 남은 자퇴생이 포함될 수 있으므로 역할이 그대로인 행은 허용한다 */
+    private fun validateRoleChange(
+        currentRole: StudentRole,
+        newRole: StudentRole,
+    ) {
+        if (currentRole == newRole) return
+        if (newRole == StudentRole.GRADUATE || newRole == StudentRole.WITHDRAWN) {
+            throw ExpectedException("졸업생이나 자퇴생으로의 소속 변경은 전용 API를 사용해야 합니다.", HttpStatus.BAD_REQUEST)
+        }
+    }
+
+    /** 학생 생성 API로 등록한 자퇴생은 학번만 있고 학과가 없을 수 있으므로 자퇴생 행은 빈 학과를 허용한다 */
+    private fun getMajor(row: Row): Major? {
+        val isWithdrawn = getOptionalString(row, 7) == StudentRole.WITHDRAWN.value
+        if (isWithdrawn && getOptionalString(row, 3) == null) return null
+
+        return Major.fromMajor(getRequiredString(row, 3, "학과"))
+            ?: throw ExpectedException(
+                "학과는 'SW개발과', '스마트IoT과', '인공지능과' 중 하나여야 합니다.",
+                HttpStatus.BAD_REQUEST,
+            )
     }
 
     private fun getCellValue(

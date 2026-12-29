@@ -13,6 +13,7 @@ import team.themoment.datagsm.common.domain.student.dto.request.RequestStudentDa
 import team.themoment.datagsm.common.domain.student.entity.StudentDataEditRequestJpaEntity
 import team.themoment.datagsm.common.domain.student.entity.StudentJpaEntity
 import team.themoment.datagsm.common.domain.student.entity.constant.StudentDataEditField
+import team.themoment.datagsm.common.domain.student.entity.constant.StudentRole
 import team.themoment.datagsm.common.domain.student.repository.StudentDataEditRequestJpaRepository
 import team.themoment.datagsm.common.domain.student.repository.StudentJpaRepository
 import team.themoment.datagsm.web.domain.student.dto.internal.StudentLoginRevocationRequested
@@ -31,6 +32,9 @@ class RequestStudentDataEditServiceImpl(
 
         if (students.size != reqDto.studentIds.toSet().size) {
             throw ExpectedException("존재하지 않는 학생이 포함되어 있습니다.", HttpStatus.NOT_FOUND)
+        }
+        if (students.any { it.role == StudentRole.GRADUATE || it.role == StudentRole.WITHDRAWN }) {
+            throw ExpectedException("졸업생이나 자퇴생에게는 정보 수정을 요청할 수 없습니다.", HttpStatus.BAD_REQUEST)
         }
 
         val olds =

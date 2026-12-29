@@ -1,5 +1,6 @@
 package team.themoment.datagsm.web.domain.student.service.impl
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -7,6 +8,7 @@ import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.verify
 import org.springframework.context.ApplicationEventPublisher
+import org.springframework.http.HttpStatus
 import team.themoment.datagsm.common.domain.event.dto.internal.EventDispatchRequested
 import team.themoment.datagsm.common.domain.student.dto.request.RequestStudentDataEditReqDto
 import team.themoment.datagsm.common.domain.student.entity.StudentJpaEntity
@@ -16,6 +18,7 @@ import team.themoment.datagsm.common.domain.student.entity.constant.StudentRole
 import team.themoment.datagsm.common.domain.student.repository.StudentDataEditRequestJpaRepository
 import team.themoment.datagsm.common.domain.student.repository.StudentJpaRepository
 import team.themoment.datagsm.web.domain.student.dto.internal.StudentLoginRevocationRequested
+import team.themoment.sdk.exception.ExpectedException
 
 class RequestStudentDataEditServiceImplTest :
     DescribeSpec({
@@ -84,6 +87,28 @@ class RequestStudentDataEditServiceImplTest :
                         service.execute(reqDto)
 
                         target.majorClub shouldBe null
+                    }
+                }
+
+                listOf(StudentRole.GRADUATE, StudentRole.WITHDRAWN).forEach { terminatedRole ->
+                    context("재학생과 ${terminatedRole.value}에게 함께 수정 요청을 보낼 때") {
+                        it("400 예외가 발생하고 아무것도 저장하지 않아야 한다") {
+                            val terminated =
+                                student().apply {
+                                    id = 211L
+                                    role = terminatedRole
+                                }
+                            val studentIds = listOf(studentId, 211L)
+                            every { mockStudentJpaRepository.findAllById(studentIds) } returns listOf(student(), terminated)
+
+                            val exception =
+                                shouldThrow<ExpectedException> { service.execute(reqDto.copy(studentIds = studentIds)) }
+
+                            exception.message shouldBe "졸업생이나 자퇴생에게는 정보 수정을 요청할 수 없습니다."
+                            exception.statusCode shouldBe HttpStatus.BAD_REQUEST
+                            verify(exactly = 0) { mockStudentDataEditRequestJpaRepository.save(any()) }
+                            verify(exactly = 0) { mockApplicationEventPublisher.publishEvent(any<Any>()) }
+                        }
                     }
                 }
             }
