@@ -128,6 +128,23 @@ class SecurityConfigTest :
                     }
                 }
 
+                context("ID로 다른 API 키의 권한 범위를 수정하면") {
+                    val path = "/v1/auth/api-keys/1/scopes"
+
+                    it("일반 사용자의 요청을 거부한다") {
+                        responseOf("PATCH", path, AccountRole.USER).status shouldBe HttpStatus.FORBIDDEN.value()
+                    }
+
+                    it("관리자의 요청을 통과시킨다") {
+                        responseOf("PATCH", path, AccountRole.ADMIN).status shouldBe HttpStatus.OK.value()
+                        responseOf("PATCH", path, AccountRole.ROOT).status shouldBe HttpStatus.OK.value()
+                    }
+
+                    it("로그인하지 않은 사용자의 요청을 거부한다") {
+                        responseOf("PATCH", path, null).status shouldBe HttpStatus.UNAUTHORIZED.value()
+                    }
+                }
+
                 context("토큰 없이 자신의 API 키를 삭제하면") {
                     it("인증 실패로 거부한다") {
                         responseOf("DELETE", "/v1/auth/api-keys/my", null).status shouldBe HttpStatus.UNAUTHORIZED.value()
