@@ -48,7 +48,7 @@ class SecurityConfigTest :
                 )
                 context.registerBean(
                     MfaEnvironment::class.java,
-                    Supplier { MfaEnvironment("datagsm.kr", emptySet(), allowedClientIds) },
+                    Supplier { MfaEnvironment(false, "datagsm.kr", emptySet(), allowedClientIds) },
                 )
                 AnnotatedBeanDefinitionReader(context).register(SecurityConfig::class.java)
                 context.refresh()
@@ -77,6 +77,12 @@ class SecurityConfigTest :
 
                     it("허용한 클라이언트가 설정되지 않았으면 모두 거부해야 한다") {
                         statusOf("/v1/mfa", "datagsm-web", emptySet()) shouldBe HttpStatus.FORBIDDEN.value()
+                    }
+                }
+
+                context("로그인 도중의 추가 인증 경로를 호출할 때") {
+                    it("아직 access token이 없으므로 토큰 없이 통과시켜야 한다") {
+                        statusOf("/v1/oauth/mfa/challenges", null) shouldBe HttpStatus.OK.value()
                     }
                 }
 

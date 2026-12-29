@@ -23,6 +23,11 @@ import team.themoment.datagsm.common.domain.client.entity.ClientJpaEntity
 import team.themoment.datagsm.common.domain.client.repository.ClientJpaRepository
 import team.themoment.datagsm.common.domain.club.entity.ClubJpaEntity
 import team.themoment.datagsm.common.domain.club.repository.ClubJpaRepository
+import team.themoment.datagsm.common.domain.mfa.entity.MfaLoginRedisEntity
+import team.themoment.datagsm.common.domain.mfa.entity.TrustedDeviceRedisEntity
+import team.themoment.datagsm.common.domain.mfa.repository.MfaLoginRedisRepository
+import team.themoment.datagsm.common.domain.mfa.repository.TrustedDeviceRedisRepository
+import team.themoment.datagsm.common.domain.oauth.dto.internal.StudentDataEditInput
 import team.themoment.datagsm.common.domain.oauth.dto.request.OauthAuthorizeSubmitReqDto
 import team.themoment.datagsm.common.domain.oauth.entity.IdpSessionHandoffRedisEntity
 import team.themoment.datagsm.common.domain.oauth.entity.IdpSessionRedisEntity
@@ -40,8 +45,11 @@ import team.themoment.datagsm.common.domain.student.repository.StudentDataEditRe
 import team.themoment.datagsm.common.domain.student.repository.StudentJpaRepository
 import team.themoment.datagsm.common.global.data.OauthEnvironment
 import team.themoment.datagsm.common.global.dto.internal.RateLimitConsumeResult
+import team.themoment.datagsm.oauth.authorization.domain.oauth.component.OauthLoginCompleter
+import team.themoment.datagsm.oauth.authorization.domain.oauth.component.StudentDataEditResolver
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.IssueAuthorizationCodeService
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.impl.CompleteOauthAuthorizeFlowServiceImpl
+import team.themoment.datagsm.oauth.authorization.global.data.MfaEnvironment
 import team.themoment.datagsm.oauth.authorization.global.security.annotation.PasswordResetRateLimitType
 import team.themoment.datagsm.oauth.authorization.global.security.service.OAuthClientRateLimitService
 import team.themoment.datagsm.oauth.authorization.global.security.service.PasswordResetRateLimitService
@@ -68,28 +76,49 @@ class CompleteOauthAuthorizeFlowServiceTest :
         val mockApplicationEventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
         val mockPasswordResetRateLimitService = mockk<PasswordResetRateLimitService>(relaxUnitFun = true)
 
-        val completeOauthAuthorizeFlowService =
-            CompleteOauthAuthorizeFlowServiceImpl(
-                mockAccountJpaRepository,
+        val mockTrustedDeviceRedisRepository = mockk<TrustedDeviceRedisRepository>()
+        val mockMfaLoginRedisRepository = mockk<MfaLoginRedisRepository>()
+        val mockMfaEnvironment = mockk<MfaEnvironment>()
+
+        // 완료 처리는 실제 컴포넌트를 태워, 추가 인증 전에 무엇이 남는지까지 이 테스트에서 검증한다.
+        val studentDataEditResolver =
+            StudentDataEditResolver(
                 mockStudentJpaRepository,
                 mockClubJpaRepository,
                 mockStudentDataEditRequestJpaRepository,
+                mockApplicationEventPublisher,
+            )
+        val oauthLoginCompleter =
+            OauthLoginCompleter(
+                studentDataEditResolver,
                 mockOauthAuthorizeStateRedisRepository,
                 mockIdpSessionRedisRepository,
                 mockIdpSessionHandoffRedisRepository,
                 mockOauthConsentJpaRepository,
                 mockClientJpaRepository,
                 mockIssueAuthorizationCodeService,
+                mockOauthEnvironment,
+            )
+
+        val completeOauthAuthorizeFlowService =
+            CompleteOauthAuthorizeFlowServiceImpl(
+                mockAccountJpaRepository,
+                mockOauthAuthorizeStateRedisRepository,
+                mockTrustedDeviceRedisRepository,
+                mockMfaLoginRedisRepository,
+                studentDataEditResolver,
+                oauthLoginCompleter,
                 mockPasswordEncoder,
                 mockOauthEnvironment,
+                mockMfaEnvironment,
                 mockOauthClientRateLimitService,
-                mockApplicationEventPublisher,
                 mockPasswordResetRateLimitService,
             )
 
         // client를 찾지 못하면 기존과 같이 상태에 저장된 scope를 그대로 기록한다.
         beforeEach {
             every { mockClientJpaRepository.findById(any()) } returns Optional.empty()
+            every { mockMfaEnvironment.enabled } returns false
         }
 
         afterEach {
@@ -797,6 +826,144 @@ class CompleteOauthAuthorizeFlowServiceTest :
                         mockStudent.majorClub shouldBe newClub
 
                         verify(exactly = 1) { mockStudentDataEditRequestJpaRepository.delete(editRequest) }
+                    }
+                }
+
+                context("추가 인증이 켜져 있을 때") {
+                    val studentAccount =
+                        AccountJpaEntity().apply {
+                            id = 3L
+                            email = testEmail
+                            password = "hashedPassword"
+                            objectId = 10L
+                            objectType = AccountObjectType.STUDENT
+                        }
+                    val editRequest =
+                        StudentDataEditRequestJpaEntity().apply {
+                            studentId = 10L
+                            requestStudentNumber = true
+                        }
+                    val reqDto =
+                        OauthAuthorizeSubmitReqDto(
+                            // 저장된 이메일과 대소문자가 달라도 같은 계정으로 다뤄야 한다.
+                            email = "User@gsm.hs.kr",
+                            password = "password123!",
+                            token = testToken,
+                            studentGrade = 2,
+                            studentClass = 1,
+                            studentNumber = 5,
+                        )
+                    val loginSlot = slot<MfaLoginRedisEntity>()
+
+                    fun stubState(trustedDeviceHash: String?) {
+                        every { mockOauthAuthorizeStateRedisRepository.findById(testToken) } returns
+                            Optional.of(
+                                OauthAuthorizeStateRedisEntity(
+                                    token = testToken,
+                                    clientId = testClientId,
+                                    redirectUri = testRedirectUri,
+                                    state = "random-state",
+                                    codeChallenge = null,
+                                    codeChallengeMethod = null,
+                                    scopes = setOf("self:read"),
+                                    trustedDeviceHash = trustedDeviceHash,
+                                    ttl = 5,
+                                ),
+                            )
+                    }
+
+                    fun verifyNothingIssued() {
+                        verify(exactly = 0) {
+                            mockIssueAuthorizationCodeService.execute(any(), any(), any(), any(), any(), any(), any(), any())
+                        }
+                        verify(exactly = 0) { mockIdpSessionRedisRepository.save(any()) }
+                        verify(exactly = 0) { mockIdpSessionHandoffRedisRepository.save(any()) }
+                        verify(exactly = 0) { mockOauthConsentJpaRepository.upsertConsent(any(), any()) }
+                        verify(exactly = 0) { mockStudentJpaRepository.findById(any()) }
+                        verify(exactly = 0) { mockStudentDataEditRequestJpaRepository.delete(any()) }
+                        verify(exactly = 0) { mockApplicationEventPublisher.publishEvent(any<Any>()) }
+                    }
+
+                    beforeEach {
+                        every { mockMfaEnvironment.enabled } returns true
+                        every { mockOauthEnvironment.frontendUrl } returns "https://oauth.datagsm.kr"
+                        every { mockOauthEnvironment.authorizeStateExpirationMs } returns 600000L
+                        every { mockAccountJpaRepository.findByEmail("User@gsm.hs.kr") } returns Optional.of(studentAccount)
+                        every { mockPasswordEncoder.matches("password123!", studentAccount.password) } returns true
+                        every { mockStudentDataEditRequestJpaRepository.findByStudentId(10L) } returns Optional.empty()
+                        every { mockMfaLoginRedisRepository.save(capture(loginSlot)) } answers { firstArg() }
+                        every { mockOauthAuthorizeStateRedisRepository.save(any()) } answers { firstArg() }
+                        every { mockIdpSessionRedisRepository.save(any()) } answers { firstArg() }
+                        every { mockIdpSessionHandoffRedisRepository.save(any()) } answers { firstArg() }
+                        every { mockTrustedDeviceRedisRepository.findById("mine") } returns
+                            Optional.of(TrustedDeviceRedisEntity("mine", testEmail))
+                        every { mockTrustedDeviceRedisRepository.findById("others") } returns
+                            Optional.of(TrustedDeviceRedisEntity("others", "other@gsm.hs.kr"))
+                        every { mockTrustedDeviceRedisRepository.findById("expired") } returns Optional.empty()
+                        every {
+                            mockIssueAuthorizationCodeService.execute(any(), any(), any(), any(), any(), any(), any(), any())
+                        } returns "$testRedirectUri?code=test-code"
+                        every { mockOauthConsentJpaRepository.findIdByAccountIdAndClientId(any(), any()) } returns 7L
+                    }
+
+                    listOf("쿠키가 없는" to null, "만료된 신뢰 기기인" to "expired", "다른 계정이 신뢰한" to "others").forEach { (name, hash) ->
+                        it("$name 기기이면 아무것도 발급하지 않고 추가 인증 화면으로 보내야 한다") {
+                            // Given
+                            stubState(hash)
+
+                            // When
+                            val response = completeOauthAuthorizeFlowService.execute(reqDto)
+
+                            // Then
+                            response.headers.location.toString() shouldBe
+                                "https://oauth.datagsm.kr/oauth/mfa?token=${loginSlot.captured.token}"
+                            loginSlot.captured.token shouldNotBe testToken
+                            loginSlot.captured.stateToken shouldBe testToken
+                            loginSlot.captured.email shouldBe testEmail
+                            verifyNothingIssued()
+                        }
+                    }
+
+                    it("추가 인증 도중 만료되지 않도록 인가 상태의 유효 시간을 다시 채워야 한다") {
+                        stubState(null)
+
+                        completeOauthAuthorizeFlowService.execute(reqDto)
+
+                        verify(exactly = 1) {
+                            mockOauthAuthorizeStateRedisRepository.save(match { it.token == testToken && it.ttl == 600L })
+                        }
+                        verify(exactly = 0) { mockOauthAuthorizeStateRedisRepository.deleteById(any()) }
+                    }
+
+                    it("본인이 신뢰한 기기이면 추가 인증 없이 로그인을 마쳐야 한다") {
+                        stubState("mine")
+
+                        val response = completeOauthAuthorizeFlowService.execute(reqDto)
+
+                        response.headers.location.toString() shouldStartWith "$testIssuerUrl/v1/oauth/authorize/session"
+                        verify(exactly = 0) { mockMfaLoginRedisRepository.save(any()) }
+                    }
+
+                    it("학생 정보 입력값은 반영하지 않고 보관해야 한다") {
+                        stubState(null)
+                        every { mockStudentDataEditRequestJpaRepository.findByStudentId(10L) } returns Optional.of(editRequest)
+                        every { mockStudentJpaRepository.existsByStudentNumberAndNotId(2, 1, 5, 10L) } returns false
+
+                        completeOauthAuthorizeFlowService.execute(reqDto)
+
+                        loginSlot.captured.studentData shouldBe
+                            StudentDataEditInput(studentGrade = 2, studentClass = 1, studentNumber = 5)
+                        verifyNothingIssued()
+                    }
+
+                    it("학생 정보 입력값이 잘못되었으면 추가 인증을 시작하지 않고 바로 알려야 한다") {
+                        stubState(null)
+                        every { mockStudentDataEditRequestJpaRepository.findByStudentId(10L) } returns Optional.of(editRequest)
+                        every { mockStudentJpaRepository.existsByStudentNumberAndNotId(2, 1, 5, 10L) } returns true
+
+                        shouldThrow<ExpectedException> { completeOauthAuthorizeFlowService.execute(reqDto) }.statusCode shouldBe
+                            HttpStatus.CONFLICT
+                        verify(exactly = 0) { mockMfaLoginRedisRepository.save(any()) }
                     }
                 }
             }

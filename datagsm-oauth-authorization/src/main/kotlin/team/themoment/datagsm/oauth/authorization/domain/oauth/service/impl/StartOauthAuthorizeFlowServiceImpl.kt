@@ -15,6 +15,7 @@ import team.themoment.datagsm.common.domain.oauth.exception.OAuthException
 import team.themoment.datagsm.common.domain.oauth.repository.OauthAuthorizeStateRedisRepository
 import team.themoment.datagsm.common.domain.oauth.repository.OauthConsentJpaRepository
 import team.themoment.datagsm.common.global.data.OauthEnvironment
+import team.themoment.datagsm.common.global.security.util.OpaqueTokenHashUtil
 import team.themoment.datagsm.oauth.authorization.domain.oauth.component.IdpSessionResolver
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.IssueAuthorizationCodeService
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.StartOauthAuthorizeFlowService
@@ -52,6 +53,7 @@ class StartOauthAuthorizeFlowServiceImpl(
     override fun execute(
         reqDto: OauthAuthorizeReqDto,
         sessionId: String?,
+        trustedDeviceToken: String?,
     ): ResponseEntity<Void> {
         val clientId =
             reqDto.client_id?.takeIf { it.isNotBlank() }
@@ -74,7 +76,7 @@ class StartOauthAuthorizeFlowServiceImpl(
 
         // 여기부터는 redirect_uri가 검증되었으므로 RFC 6749 4.1.2.1에 따라 오류를 클라이언트에 돌려준다.
         return try {
-            authorize(reqDto, sessionId, clientId, client.scopes, redirectUri)
+            authorize(reqDto, sessionId, trustedDeviceToken, clientId, client.scopes, redirectUri)
         } catch (ex: OAuthException) {
             redirectToClient(ex.error, ex.errorDescription, redirectUri, reqDto.state)
         } catch (ex: ExpectedException) {
@@ -86,6 +88,7 @@ class StartOauthAuthorizeFlowServiceImpl(
     private fun authorize(
         reqDto: OauthAuthorizeReqDto,
         sessionId: String?,
+        trustedDeviceToken: String?,
         clientId: String,
         clientScopes: Set<String>,
         redirectUri: String,
@@ -146,6 +149,7 @@ class StartOauthAuthorizeFlowServiceImpl(
                 codeChallengeMethod = codeChallengeMethod,
                 scopes = resolvedScopes,
                 nonce = reqDto.nonce,
+                trustedDeviceHash = trustedDeviceToken?.let(OpaqueTokenHashUtil::hash),
                 ttl = oauthEnvironment.authorizeStateExpirationMs / 1000,
             )
 

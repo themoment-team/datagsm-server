@@ -106,6 +106,8 @@ spring:
         refill-tokens: 5
         refill-duration-minutes: 10
     mfa:
+      # 끄면 새 기기 로그인에도 추가 인증을 요구하지 않는다. /v1/mfa/**는 이 값과 관계없이 동작한다.
+      enabled: ${MFA_ENABLED:false}
       # 바꾸면 이미 등록된 패스키를 모두 쓸 수 없게 된다.
       rp-id: ${MFA_RP_ID:localhost}
       allowed-origins: ${MFA_ALLOWED_ORIGINS:http://localhost:3000}

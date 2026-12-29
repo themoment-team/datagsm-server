@@ -27,6 +27,7 @@ import team.themoment.datagsm.common.domain.oauth.repository.OauthConsentJpaRepo
 import team.themoment.datagsm.common.domain.student.entity.StudentDataEditRequestJpaEntity
 import team.themoment.datagsm.common.domain.student.repository.StudentDataEditRequestJpaRepository
 import team.themoment.datagsm.common.global.data.OauthEnvironment
+import team.themoment.datagsm.common.global.security.util.OpaqueTokenHashUtil
 import team.themoment.datagsm.oauth.authorization.domain.oauth.component.IdpSessionResolver
 import team.themoment.datagsm.oauth.authorization.domain.oauth.component.PendingStudentDataEditChecker
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.IssueAuthorizationCodeService
@@ -108,6 +109,17 @@ class StartOauthAuthorizeFlowServiceTest :
                     beforeEach {
                         every { mockClientJpaRepository.findById(testClientId) } returns Optional.of(mockClient)
                         every { mockOauthAuthorizeStateRedisRepository.save(capture(savedEntitySlot)) } answers { firstArg() }
+                    }
+
+                    it("신뢰 기기 쿠키는 해시로만 인가 상태에 남겨야 한다") {
+                        val reqDto =
+                            OauthAuthorizeReqDto(client_id = testClientId, redirect_uri = testRedirectUri, response_type = "code")
+
+                        startOauthAuthorizeFlowService.execute(reqDto, null, "device-token")
+                        savedEntitySlot.captured.trustedDeviceHash shouldBe OpaqueTokenHashUtil.hash("device-token")
+
+                        startOauthAuthorizeFlowService.execute(reqDto, null, null)
+                        savedEntitySlot.captured.trustedDeviceHash shouldBe null
                     }
 
                     it("Redis에 OAuth 파라미터가 저장되고 302 리다이렉트가 반환되어야 한다") {

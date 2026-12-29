@@ -52,7 +52,7 @@ class PasskeyAuthenticatorTest :
                 PasskeyAuthenticator(
                     PasskeyUserEntityRepository(accountJpaRepository),
                     PasskeyCredentialRepository(passkeyJpaRepository),
-                    MfaEnvironment(rpId = rpId, allowedOrigins = setOf(origin), allowedClientIds = setOf("web")),
+                    MfaEnvironment(enabled = false, rpId = rpId, allowedOrigins = setOf(origin), allowedClientIds = setOf("web")),
                 )
             device = SoftwareAuthenticator(rpId, origin)
         }
