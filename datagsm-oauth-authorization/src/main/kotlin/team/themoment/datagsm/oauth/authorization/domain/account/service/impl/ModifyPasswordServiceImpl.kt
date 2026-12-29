@@ -29,7 +29,7 @@ class ModifyPasswordServiceImpl(
     override fun execute(reqDto: ChangePasswordReqDto) {
         val passwordResetCode =
             passwordResetCodeRedisRepository
-                .findById(reqDto.email)
+                .findById(reqDto.email.lowercase())
                 .orElseThrow { ExpectedException("인증 코드가 존재하지 않습니다.", HttpStatus.NOT_FOUND) }
 
         if (!passwordResetCode.verified) {
@@ -52,7 +52,7 @@ class ModifyPasswordServiceImpl(
         account.password = passwordEncoder.encode(reqDto.newPassword)!!
         accountJpaRepository.save(account)
 
-        passwordResetCodeRedisRepository.deleteById(reqDto.email)
+        passwordResetCodeRedisRepository.deleteById(passwordResetCode.email)
 
         // 저장된 값은 계정 이메일이라, 대소문자가 다르게 입력된 이메일로 찾으면 하나도 지워지지 않는다.
         val tokens = oauthRefreshTokenRedisRepository.findAllByEmail(account.email)
