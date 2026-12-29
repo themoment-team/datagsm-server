@@ -22,6 +22,7 @@ import team.themoment.datagsm.common.domain.mfa.dto.response.PasskeyResDto
 import team.themoment.datagsm.oauth.authorization.domain.mfa.service.CreateMfaChallengeService
 import team.themoment.datagsm.oauth.authorization.domain.mfa.service.CreatePasskeyOptionsService
 import team.themoment.datagsm.oauth.authorization.domain.mfa.service.DeletePasskeyService
+import team.themoment.datagsm.oauth.authorization.domain.mfa.service.DeleteTrustedDevicesService
 import team.themoment.datagsm.oauth.authorization.domain.mfa.service.QueryMfaService
 import team.themoment.datagsm.oauth.authorization.domain.mfa.service.RegisterPasskeyService
 import team.themoment.datagsm.oauth.authorization.domain.mfa.service.VerifyMfaChallengeService
@@ -37,6 +38,7 @@ class MfaController(
     private val createPasskeyOptionsService: CreatePasskeyOptionsService,
     private val registerPasskeyService: RegisterPasskeyService,
     private val deletePasskeyService: DeletePasskeyService,
+    private val deleteTrustedDevicesService: DeleteTrustedDevicesService,
 ) {
     @Operation(summary = "추가 인증 정보 조회", description = "현재 적용되는 인증 수단과 등록된 패스키 목록을 조회합니다.")
     @ApiResponses(
@@ -139,5 +141,20 @@ class MfaController(
         @PathVariable passkeyId: Long,
     ) {
         deletePasskeyService.execute(principal, passkeyId)
+    }
+
+    @Operation(summary = "신뢰 기기 전체 해제", description = "모든 기기의 신뢰를 해제해 다음 로그인부터 추가 인증을 다시 요구합니다. 이미 로그인된 세션은 유지됩니다.")
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "204", description = "해제 성공 (신뢰 기기가 없던 경우에도 동일)", content = [Content()]),
+            ApiResponse(responseCode = "401", description = "인증 실패", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "허용되지 않은 클라이언트의 토큰", content = [Content()]),
+        ],
+    )
+    @DeleteMapping("/trusted-devices")
+    fun deleteTrustedDevices(
+        @AuthenticationPrincipal principal: OauthUserPrincipal,
+    ) {
+        deleteTrustedDevicesService.execute(principal)
     }
 }

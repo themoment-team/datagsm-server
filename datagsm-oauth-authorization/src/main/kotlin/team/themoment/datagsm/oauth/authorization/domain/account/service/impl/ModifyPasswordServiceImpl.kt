@@ -6,6 +6,8 @@ import org.springframework.stereotype.Service
 import team.themoment.datagsm.common.domain.account.dto.request.ChangePasswordReqDto
 import team.themoment.datagsm.common.domain.account.repository.AccountJpaRepository
 import team.themoment.datagsm.common.domain.account.repository.PasswordResetCodeRedisRepository
+import team.themoment.datagsm.common.domain.mfa.repository.MfaLoginRedisRepository
+import team.themoment.datagsm.common.domain.mfa.repository.TrustedDeviceRedisRepository
 import team.themoment.datagsm.common.domain.oauth.repository.IdpSessionRedisRepository
 import team.themoment.datagsm.common.domain.oauth.repository.OauthRefreshTokenRedisRepository
 import team.themoment.datagsm.oauth.authorization.domain.account.service.ModifyPasswordService
@@ -20,6 +22,8 @@ class ModifyPasswordServiceImpl(
     private val passwordEncoder: PasswordEncoder,
     private val oauthRefreshTokenRedisRepository: OauthRefreshTokenRedisRepository,
     private val idpSessionRedisRepository: IdpSessionRedisRepository,
+    private val trustedDeviceRedisRepository: TrustedDeviceRedisRepository,
+    private val mfaLoginRedisRepository: MfaLoginRedisRepository,
 ) : ModifyPasswordService {
     @PasswordResetRateLimited(type = PasswordResetRateLimitType.MODIFY_PASSWORD)
     override fun execute(reqDto: ChangePasswordReqDto) {
@@ -59,5 +63,7 @@ class ModifyPasswordServiceImpl(
         // refresh token과 함께 세션도 전부 끊는다.
         val sessions = idpSessionRedisRepository.findAllByEmail(account.email)
         idpSessionRedisRepository.deleteAll(sessions)
+        trustedDeviceRedisRepository.deleteAll(trustedDeviceRedisRepository.findAllByEmail(account.email))
+        mfaLoginRedisRepository.deleteAll(mfaLoginRedisRepository.findAllByEmail(account.email))
     }
 }
