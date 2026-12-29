@@ -21,6 +21,7 @@ import team.themoment.datagsm.common.domain.auth.repository.ApiKeyJpaRepository
 import team.themoment.datagsm.common.domain.client.repository.ClientJpaRepository
 import team.themoment.datagsm.common.domain.event.entity.EventJpaEntity
 import team.themoment.datagsm.common.domain.event.repository.EventJpaRepository
+import team.themoment.datagsm.common.domain.mfa.repository.PasskeyJpaRepository
 import team.themoment.datagsm.common.domain.oauth.entity.IdpSessionRedisEntity
 import team.themoment.datagsm.common.domain.oauth.entity.OauthRefreshTokenRedisEntity
 import team.themoment.datagsm.common.domain.oauth.repository.IdpSessionRedisRepository
@@ -42,6 +43,7 @@ class DeleteMyAccountServiceTest :
         lateinit var mockEventJpaRepository: EventJpaRepository
         lateinit var mockApplicationJpaRepository: ApplicationJpaRepository
         lateinit var mockOauthConsentJpaRepository: OauthConsentJpaRepository
+        lateinit var mockPasskeyJpaRepository: PasskeyJpaRepository
         lateinit var mockTeacherJpaRepository: TeacherJpaRepository
         lateinit var mockIdpSessionRedisRepository: IdpSessionRedisRepository
         lateinit var mockOauthRefreshTokenRedisRepository: OauthRefreshTokenRedisRepository
@@ -70,6 +72,7 @@ class DeleteMyAccountServiceTest :
             justRun { mockApiKeyJpaRepository.deleteByAccount(account) }
             justRun { mockClientJpaRepository.deleteAllByAccount(account) }
             justRun { mockOauthConsentJpaRepository.deleteAllByAccountId(1L) }
+            justRun { mockPasskeyJpaRepository.deleteAllByAccountId(1L) }
             justRun { mockTeacherJpaRepository.deleteById(any()) }
             justRun { mockAccountJpaRepository.delete(account) }
             every { mockIdpSessionRedisRepository.findAllByEmail(email) } returns emptyList()
@@ -87,6 +90,7 @@ class DeleteMyAccountServiceTest :
             mockEventJpaRepository = mockk()
             mockApplicationJpaRepository = mockk()
             mockOauthConsentJpaRepository = mockk()
+            mockPasskeyJpaRepository = mockk()
             mockTeacherJpaRepository = mockk()
             mockIdpSessionRedisRepository = mockk()
             mockOauthRefreshTokenRedisRepository = mockk()
@@ -100,6 +104,7 @@ class DeleteMyAccountServiceTest :
                     mockEventJpaRepository,
                     mockApplicationJpaRepository,
                     mockOauthConsentJpaRepository,
+                    mockPasskeyJpaRepository,
                     mockTeacherJpaRepository,
                     mockIdpSessionRedisRepository,
                     mockOauthRefreshTokenRedisRepository,
@@ -132,6 +137,7 @@ class DeleteMyAccountServiceTest :
                             mockApiKeyJpaRepository.deleteByAccount(account)
                             mockClientJpaRepository.deleteAllByAccount(account)
                             mockOauthConsentJpaRepository.deleteAllByAccountId(1L)
+                            mockPasskeyJpaRepository.deleteAllByAccountId(1L)
                             mockAccountJpaRepository.delete(account)
                         }
                     }

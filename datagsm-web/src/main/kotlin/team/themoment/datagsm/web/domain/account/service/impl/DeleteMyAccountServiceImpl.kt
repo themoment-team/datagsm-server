@@ -12,6 +12,7 @@ import team.themoment.datagsm.common.domain.application.repository.ApplicationJp
 import team.themoment.datagsm.common.domain.auth.repository.ApiKeyJpaRepository
 import team.themoment.datagsm.common.domain.client.repository.ClientJpaRepository
 import team.themoment.datagsm.common.domain.event.repository.EventJpaRepository
+import team.themoment.datagsm.common.domain.mfa.repository.PasskeyJpaRepository
 import team.themoment.datagsm.common.domain.oauth.repository.IdpSessionRedisRepository
 import team.themoment.datagsm.common.domain.oauth.repository.OauthConsentJpaRepository
 import team.themoment.datagsm.common.domain.oauth.repository.OauthRefreshTokenRedisRepository
@@ -30,6 +31,7 @@ class DeleteMyAccountServiceImpl(
     private val eventJpaRepository: EventJpaRepository,
     private val applicationJpaRepository: ApplicationJpaRepository,
     private val oauthConsentJpaRepository: OauthConsentJpaRepository,
+    private val passkeyJpaRepository: PasskeyJpaRepository,
     private val teacherJpaRepository: TeacherJpaRepository,
     private val idpSessionRedisRepository: IdpSessionRedisRepository,
     private val oauthRefreshTokenRedisRepository: OauthRefreshTokenRedisRepository,
@@ -47,7 +49,10 @@ class DeleteMyAccountServiceImpl(
         deleteApplications(account)
         apiKeyJpaRepository.deleteByAccount(account)
         clientJpaRepository.deleteAllByAccount(account)
-        account.id?.let { oauthConsentJpaRepository.deleteAllByAccountId(it) }
+        account.id?.let {
+            oauthConsentJpaRepository.deleteAllByAccountId(it)
+            passkeyJpaRepository.deleteAllByAccountId(it)
+        }
         deleteTeacher(account)
         accountJpaRepository.delete(account)
 
