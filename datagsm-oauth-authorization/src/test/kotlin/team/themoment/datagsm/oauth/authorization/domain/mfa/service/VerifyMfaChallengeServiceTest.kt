@@ -15,6 +15,8 @@ import team.themoment.datagsm.common.domain.mfa.entity.MfaChallengeRedisEntity
 import team.themoment.datagsm.common.domain.mfa.entity.constant.MfaChallengePurpose
 import team.themoment.datagsm.common.domain.mfa.entity.constant.MfaMethod
 import team.themoment.datagsm.common.domain.mfa.repository.MfaProofRedisRepository
+import team.themoment.datagsm.common.global.dto.internal.RateLimitConsumeResult
+import team.themoment.datagsm.oauth.authorization.domain.mfa.component.MfaAuthenticator
 import team.themoment.datagsm.oauth.authorization.domain.mfa.component.MfaChallengeManager
 import team.themoment.datagsm.oauth.authorization.domain.mfa.component.PasskeyAuthenticator
 import team.themoment.datagsm.oauth.authorization.domain.mfa.service.impl.VerifyMfaChallengeServiceImpl
@@ -52,15 +54,15 @@ class VerifyMfaChallengeServiceTest :
             mfaChallengeManager = mockk()
             mfaProofRedisRepository = mockk(relaxed = true)
             passwordResetRateLimitService = mockk(relaxed = true)
+            every { passwordResetRateLimitService.tryConsume(email, PasswordResetRateLimitType.MFA_VERIFY) } returns
+                RateLimitConsumeResult(true, 4, 0)
             val accountJpaRepository = mockk<AccountJpaRepository>()
             every { accountJpaRepository.findByEmail(email) } returns Optional.of(account)
             verifyMfaChallengeService =
                 VerifyMfaChallengeServiceImpl(
                     accountJpaRepository,
-                    passkeyAuthenticator,
-                    mfaChallengeManager,
+                    MfaAuthenticator(mockk(), passkeyAuthenticator, mfaChallengeManager, passwordResetRateLimitService, mockk()),
                     mfaProofRedisRepository,
-                    passwordResetRateLimitService,
                 )
         }
 
@@ -110,6 +112,22 @@ class VerifyMfaChallengeServiceTest :
                             verify(exactly = 0) { mfaProofRedisRepository.save(any(), any()) }
                             verify(exactly = 0) { passwordResetRateLimitService.refund(any(), any()) }
                         }
+                    }
+                }
+
+                context("시도 횟수를 모두 썼을 때") {
+                    it("코드가 맞아도 확인하지 않고 429 예외를 던져야 한다") {
+                        // Given
+                        stubChallenge(MfaMethod.EMAIL)
+                        every { passwordResetRateLimitService.tryConsume(email, PasswordResetRateLimitType.MFA_VERIFY) } returns
+                            RateLimitConsumeResult(false, 0, 60)
+
+                        // When & Then
+                        shouldThrow<ExpectedException> {
+                            verifyMfaChallengeService.execute(principal, VerifyMfaChallengeReqDto("challenge-1", code = "12345678"))
+                        }.statusCode shouldBe HttpStatus.TOO_MANY_REQUESTS
+                        verify(exactly = 0) { mfaChallengeManager.get(any(), any(), any(), any()) }
+                        verify(exactly = 0) { mfaProofRedisRepository.save(any(), any()) }
                     }
                 }
 

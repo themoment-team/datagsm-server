@@ -14,6 +14,7 @@ import team.themoment.datagsm.common.domain.mfa.entity.constant.MfaChallengePurp
 import team.themoment.datagsm.common.domain.mfa.entity.constant.MfaMethod
 import team.themoment.datagsm.common.domain.mfa.repository.PasskeyJpaRepository
 import team.themoment.datagsm.common.global.dto.internal.RateLimitConsumeResult
+import team.themoment.datagsm.oauth.authorization.domain.mfa.component.MfaAuthenticator
 import team.themoment.datagsm.oauth.authorization.domain.mfa.component.MfaChallengeManager
 import team.themoment.datagsm.oauth.authorization.domain.mfa.component.PasskeyAuthenticator
 import team.themoment.datagsm.oauth.authorization.domain.mfa.service.impl.CreateMfaChallengeServiceImpl
@@ -55,11 +56,13 @@ class CreateMfaChallengeServiceTest :
             createMfaChallengeService =
                 CreateMfaChallengeServiceImpl(
                     accountJpaRepository,
-                    passkeyJpaRepository,
-                    passkeyAuthenticator,
-                    mfaChallengeManager,
-                    passwordResetRateLimitService,
-                    emailSenderService,
+                    MfaAuthenticator(
+                        passkeyJpaRepository,
+                        passkeyAuthenticator,
+                        mfaChallengeManager,
+                        passwordResetRateLimitService,
+                        emailSenderService,
+                    ),
                 )
         }
 
