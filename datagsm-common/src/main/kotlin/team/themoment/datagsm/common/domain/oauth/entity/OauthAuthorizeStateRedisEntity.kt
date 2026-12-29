@@ -15,6 +15,8 @@ data class OauthAuthorizeStateRedisEntity(
     val codeChallengeMethod: String?,
     val scopes: Set<String>,
     val nonce: String? = null,
+    // 로그인 POST는 BFF가 보내 브라우저 쿠키가 오지 않으므로, 브라우저가 직접 오는 인가 시작 때 읽어 둔다.
+    val trustedDeviceHash: String? = null,
     @TimeToLive
     val ttl: Long = 600,
 )
