@@ -50,13 +50,14 @@ class ModifyPasswordServiceImpl(
 
         passwordResetCodeRedisRepository.deleteById(reqDto.email)
 
-        val tokens = oauthRefreshTokenRedisRepository.findAllByEmail(reqDto.email)
+        // 저장된 값은 계정 이메일이라, 대소문자가 다르게 입력된 이메일로 찾으면 하나도 지워지지 않는다.
+        val tokens = oauthRefreshTokenRedisRepository.findAllByEmail(account.email)
         oauthRefreshTokenRedisRepository.deleteAll(tokens)
 
         // 비밀번호를 바꾸는 이유는 계정 탈취 대응인 경우가 많다.
         // IdP 세션이 살아 있으면 공격자가 기존 쿠키로 계속 새 인가를 받을 수 있으므로
         // refresh token과 함께 세션도 전부 끊는다.
-        val sessions = idpSessionRedisRepository.findAllByEmail(reqDto.email)
+        val sessions = idpSessionRedisRepository.findAllByEmail(account.email)
         idpSessionRedisRepository.deleteAll(sessions)
     }
 }
