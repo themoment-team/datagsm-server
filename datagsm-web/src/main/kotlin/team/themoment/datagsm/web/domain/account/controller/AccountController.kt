@@ -28,6 +28,7 @@ import team.themoment.datagsm.web.domain.account.service.QueryAccountDetailServi
 import team.themoment.datagsm.web.domain.account.service.QueryAccountService
 import team.themoment.datagsm.web.domain.account.service.QueryMyInfoService
 import team.themoment.datagsm.web.domain.account.service.RejectTeacherAccountService
+import team.themoment.datagsm.web.domain.account.service.ResetAccountMfaService
 import team.themoment.datagsm.web.global.security.mfa.RequireMfa
 
 @Tag(name = "Account", description = "계정 관련 API")
@@ -41,6 +42,7 @@ class AccountController(
     private val modifyAccountRoleService: ModifyAccountRoleService,
     private val approveTeacherAccountService: ApproveTeacherAccountService,
     private val rejectTeacherAccountService: RejectTeacherAccountService,
+    private val resetAccountMfaService: ResetAccountMfaService,
 ) {
     @Operation(summary = "내 정보 조회", description = "현재 로그인한 사용자의 계정과 연결된 학생 또는 선생님 정보, 소속 동아리 및 참여 프로젝트를 조회합니다.")
     @ApiResponses(
@@ -151,4 +153,24 @@ class AccountController(
     fun rejectTeacherAccount(
         @Parameter(description = "계정 ID") @PathVariable accountId: Long,
     ) = rejectTeacherAccountService.execute(accountId)
+
+    @Operation(
+        summary = "계정 추가 인증 초기화",
+        description =
+            "패스키를 잃은 계정의 패스키와 신뢰 기기를 모두 삭제하고, 모든 IdP 세션과 Refresh Token을 폐기합니다. " +
+                "ADMIN은 USER 계정만, ROOT는 USER와 ADMIN 계정을 초기화할 수 있습니다. (ADMIN, ROOT 권한 필요)",
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "204", description = "초기화 성공", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "관리자 권한 없음 / 본인 또는 초기화할 수 없는 권한의 계정", content = [Content()]),
+            ApiResponse(responseCode = "404", description = "계정을 찾을 수 없음", content = [Content()]),
+            ApiResponse(responseCode = "401", description = "인증 실패", content = [Content()]),
+        ],
+    )
+    @RequireMfa
+    @DeleteMapping("/{accountId}/mfa")
+    fun resetAccountMfa(
+        @Parameter(description = "계정 ID") @PathVariable accountId: Long,
+    ) = resetAccountMfaService.execute(accountId)
 }

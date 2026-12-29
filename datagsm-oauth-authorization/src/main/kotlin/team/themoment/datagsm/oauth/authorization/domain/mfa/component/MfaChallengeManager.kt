@@ -47,12 +47,11 @@ class MfaChallengeManager(
             ?: throw invalidChallenge()
 
     // DEL은 키를 실제로 지운 한 요청에만 true를 주므로, 동시에 들어온 요청 중 하나만 통과한다.
+    // 남은 ID 목록과 이메일 색인은 만료된 항목처럼 ExpiredRedisEntryCleaner가 정리한다.
     fun consume(challenge: MfaChallengeRedisEntity) {
         if (!redisTemplate.delete("${MfaChallengeRedisEntity.KEYSPACE}:${challenge.id}")) {
             throw invalidChallenge()
         }
-        // Spring Data가 따로 관리하는 ID 목록은 키를 직접 지우면 정리되지 않는다.
-        redisTemplate.opsForSet().remove(MfaChallengeRedisEntity.KEYSPACE, challenge.id)
     }
 
     private fun invalidChallenge() = ExpectedException("만료되었거나 유효하지 않은 인증 요청입니다.", HttpStatus.NOT_FOUND)

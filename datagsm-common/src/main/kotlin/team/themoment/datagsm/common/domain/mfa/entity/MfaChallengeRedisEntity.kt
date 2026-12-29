@@ -3,6 +3,7 @@ package team.themoment.datagsm.common.domain.mfa.entity
 import org.springframework.data.annotation.Id
 import org.springframework.data.redis.core.RedisHash
 import org.springframework.data.redis.core.TimeToLive
+import org.springframework.data.redis.core.index.Indexed
 import team.themoment.datagsm.common.domain.mfa.entity.constant.MfaChallengePurpose
 import team.themoment.datagsm.common.domain.mfa.entity.constant.MfaMethod
 
@@ -18,6 +19,7 @@ data class MfaChallengeRedisEntity(
     val id: String,
     val purpose: MfaChallengePurpose,
     val method: MfaMethod,
+    @Indexed
     val email: String,
     val boundTokenHash: String,
     val secret: String,
