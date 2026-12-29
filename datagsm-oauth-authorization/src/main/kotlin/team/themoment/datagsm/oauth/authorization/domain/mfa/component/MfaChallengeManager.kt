@@ -51,6 +51,8 @@ class MfaChallengeManager(
         if (!redisTemplate.delete("${MfaChallengeRedisEntity.KEYSPACE}:${challenge.id}")) {
             throw invalidChallenge()
         }
+        // Spring Data가 따로 관리하는 ID 목록은 키를 직접 지우면 정리되지 않는다.
+        redisTemplate.opsForSet().remove(MfaChallengeRedisEntity.KEYSPACE, challenge.id)
     }
 
     private fun invalidChallenge() = ExpectedException("만료되었거나 유효하지 않은 인증 요청입니다.", HttpStatus.NOT_FOUND)

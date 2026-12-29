@@ -5,6 +5,7 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import org.springframework.data.redis.core.RedisTemplate
 import org.springframework.http.HttpStatus
 import team.themoment.datagsm.common.domain.mfa.entity.MfaChallengeRedisEntity
@@ -73,12 +74,14 @@ class MfaChallengeManagerTest :
                     it("404 예외를 던져야 한다") {
                         // Given
                         every { redisTemplate.delete("mfa_challenge:challenge-1") } returnsMany listOf(true, false)
+                        every { redisTemplate.opsForSet().remove("mfa_challenge", "challenge-1") } returns 1L
 
                         // When
                         mfaChallengeManager.consume(challenge)
 
                         // Then
                         shouldThrow<ExpectedException> { mfaChallengeManager.consume(challenge) }.statusCode shouldBe HttpStatus.NOT_FOUND
+                        verify(exactly = 1) { redisTemplate.opsForSet().remove("mfa_challenge", "challenge-1") }
                     }
                 }
             }
