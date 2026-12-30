@@ -48,6 +48,7 @@ class RateLimitServiceImpl(
             consumed = probe.isConsumed,
             remainingTokens = probe.remainingTokens,
             secondsToWaitForRefill = nanosToSeconds(probe.nanosToWaitForRefill),
+            requestsPerMinute = apiKey.rateLimitRefillTokens * 60.0 / apiKey.rateLimitRefillDurationSeconds,
         )
     }
 
