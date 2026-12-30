@@ -59,7 +59,7 @@ abstract class UsageRecorder(
             writePending()
         } catch (exception: DataAccessException) {
             logger().warn("Failed to flush usage", exception)
-            pending.firstOrNull()?.let { recordFailures(listOf(it)) }
+            recordFailures(pending)
         }
     }
 
@@ -107,12 +107,12 @@ abstract class UsageRecorder(
     }
 
     private fun recordFailures(batches: Iterable<PendingBatch>) {
-        try {
-            batches.forEach { batch ->
+        batches.forEach { batch ->
+            try {
                 repository.recordBatchFailure(batch.key.clientId, batch.key.hour, writerId, batch.sequence, batch.minutes.keys, scope)
+            } catch (exception: DataAccessException) {
+                logger().warn("Failed to mark pending usage as incomplete", exception)
             }
-        } catch (exception: DataAccessException) {
-            logger().warn("Failed to mark pending usage as incomplete", exception)
         }
     }
 

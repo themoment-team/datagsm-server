@@ -91,6 +91,24 @@ class ClientUsageRecorderTest :
                     }
                 }
 
+                it("저장에 실패하면 대기 중인 모든 클라이언트의 누락 표시를 시도한다") {
+                    // Given
+                    val repository = mockk<ClientUsageRedisRepository>(relaxed = true)
+                    val recorder = ClientUsageRecorder(repository, clock).apply { start() }
+                    val failure = DataAccessResourceFailureException("Redis unavailable")
+                    every { repository.recordBatch(any(), any(), any(), any(), any()) } throws failure
+                    every { repository.recordBatchFailure(any(), any(), any(), any(), any()) } throws failure
+                    recorder.record("client-a", 200, 7200)
+                    recorder.record("client-b", 200, 7200)
+
+                    // When
+                    recorder.flush()
+
+                    // Then
+                    verify(exactly = 1) { repository.recordBatchFailure("client-a", hour, any(), 1, setOf(23)) }
+                    verify(exactly = 1) { repository.recordBatchFailure("client-b", hour, any(), 1, setOf(23)) }
+                }
+
                 it("요청이 없으면 Redis에 수집 상태를 쓰지 않는다") {
                     // Given
                     val repository = mockk<ClientUsageRedisRepository>()
