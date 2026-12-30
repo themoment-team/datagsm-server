@@ -86,7 +86,7 @@ class ApiKeyUsageTrackingFilterTest :
                     }
                 }
 
-                it("분 경계에서 이전 분의 차감까지 반영된 잔여 토큰으로 소진율을 계산한다") {
+                it("잔여 토큰으로 소진율을 계산한다") {
                     // Given
                     every { limiter.tryConsumeAndReturnRemaining(key) } returns RateLimitConsumeResult(true, 28, 0)
 
