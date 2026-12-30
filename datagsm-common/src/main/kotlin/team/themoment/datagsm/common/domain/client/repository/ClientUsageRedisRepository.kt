@@ -267,7 +267,8 @@ enum class UsageScope(
 ) {
     CLIENT("client_usage", "peak"),
 
-    // Keep existing request totals while excluding peaks calculated from minute refill counts.
+    // API key peak used to measure requests per minute against the refill rate.
+    // Read bucketPeak separately so those values cannot inflate token depletion percentages.
     API_KEY("api_key_usage", "bucketPeak"),
     ;
 
