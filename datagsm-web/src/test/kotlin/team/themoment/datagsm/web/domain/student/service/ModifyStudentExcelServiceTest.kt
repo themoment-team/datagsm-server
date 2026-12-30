@@ -62,6 +62,8 @@ class ModifyStudentExcelServiceTest :
         fun createValidExcelFile(
             role: String = "일반학생",
             major: String = "SW개발과",
+            name: String = "홍길동",
+            email: String = "hong@gsm.hs.kr",
         ): ByteArray {
             val workbook = XSSFWorkbook()
 
@@ -78,9 +80,9 @@ class ModifyStudentExcelServiceTest :
             header1.createCell(SEX_COL_IDX).setCellValue("성별")
 
             val data1 = sheet1.createRow(1)
-            data1.createCell(NAME_COL_IDX).setCellValue("홍길동")
+            data1.createCell(NAME_COL_IDX).setCellValue(name)
             data1.createCell(STUDENT_NUMBER_COL_IDX).setCellValue("1101")
-            data1.createCell(EMAIL_COL_IDX).setCellValue("hong@gsm.hs.kr")
+            data1.createCell(EMAIL_COL_IDX).setCellValue(email)
             data1.createCell(MAJOR_COL_IDX).setCellValue(major)
             data1.createCell(MAJOR_CLUB_COL_IDX).setCellValue("SW개발동아리")
             data1.createCell(AUTONOMOUS_COL_IDX).setCellValue("창체동아리B")
@@ -347,6 +349,52 @@ class ModifyStudentExcelServiceTest :
 
                         exception.message shouldBe "엑셀 파일에 중복된 이메일이 존재합니다."
                         exception.statusCode shouldBe HttpStatus.BAD_REQUEST
+                    }
+                }
+
+                context("이름이나 이메일의 글자 수를 확인할 때") {
+                    fun createFile(
+                        nameLength: Int,
+                        emailLength: Int,
+                    ) = MockMultipartFile(
+                        "file",
+                        "students.xlsx",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        createValidExcelFile(
+                            name = "가".repeat(nameLength),
+                            email = "@gsm.hs.kr".padStart(emailLength, 'a'),
+                        ),
+                    )
+
+                    it("이름이 30자를 넘으면 거부해야 한다") {
+                        val exception =
+                            shouldThrow<ExpectedException> {
+                                modifyStudentExcelService.execute(createFile(nameLength = 31, emailLength = 50))
+                            }
+
+                        exception.message shouldBe "학생 이름은 30자를 넘을 수 없습니다."
+                        exception.statusCode shouldBe HttpStatus.BAD_REQUEST
+                    }
+
+                    it("이메일이 50자를 넘으면 거부해야 한다") {
+                        val exception =
+                            shouldThrow<ExpectedException> {
+                                modifyStudentExcelService.execute(createFile(nameLength = 30, emailLength = 51))
+                            }
+
+                        exception.message shouldBe "이메일은 50자를 넘을 수 없습니다."
+                        exception.statusCode shouldBe HttpStatus.BAD_REQUEST
+                    }
+
+                    it("이름 30자와 이메일 50자는 글자 수 검사를 통과해야 한다") {
+                        every { mockStudentRepository.findAllStudents() } returns emptyList()
+
+                        val exception =
+                            shouldThrow<ExpectedException> {
+                                modifyStudentExcelService.execute(createFile(nameLength = 30, emailLength = 50))
+                            }
+
+                        exception.message shouldBe "데이터베이스에 존재하지 않는 학번이 포함되어 있습니다."
                     }
                 }
 
