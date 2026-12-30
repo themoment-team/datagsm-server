@@ -19,7 +19,7 @@ data class ApiKeyUsageResDto(
     val totalRequests: Long,
     @field:Schema(description = "HTTP 4xx 또는 5xx 응답 수")
     val errorRequests: Long,
-    @field:Schema(description = "분당 한도 대비 차감된 요청의 최고 비율(%). 측정값이 없으면 null입니다.")
+    @field:Schema(description = "토큰 버킷의 최고 소진율(%). 측정값이 없으면 null입니다.")
     val peakUsagePercent: Double?,
     @field:Schema(description = "집계한 요청 중 오류 비율(%)")
     val errorRatePercent: Double,

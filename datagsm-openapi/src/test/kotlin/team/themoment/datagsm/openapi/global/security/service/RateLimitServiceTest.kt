@@ -148,19 +148,13 @@ class RateLimitServiceTest :
                         result.consumed shouldBe true
                         result.remainingTokens shouldBe 100L
                         result.secondsToWaitForRefill shouldBe 0L
-                        result.requestsPerMinute shouldBe null
+                        result.rateLimitEnabled shouldBe false
                     }
                 }
 
                 context("Rate limit이 활성화되어 있을 때") {
-                    it("키별 충전량과 충전 주기로 분당 한도를 계산한다") {
+                    it("제한 활성화 상태와 토큰 소비 결과를 반환한다") {
                         // Given
-                        val key =
-                            ApiKey().apply {
-                                rateLimitCapacity = 100
-                                rateLimitRefillTokens = 300
-                                rateLimitRefillDurationSeconds = 30
-                            }
                         val apiKeyEnvironment =
                             ApiKeyEnvironment(
                                 expirationDays = 30,
@@ -177,13 +171,13 @@ class RateLimitServiceTest :
                         val rateLimitService = RateLimitServiceImpl(mockProxyManager, apiKeyEnvironment)
 
                         // When
-                        val result = rateLimitService.tryConsumeAndReturnRemaining(key)
+                        val result = rateLimitService.tryConsumeAndReturnRemaining(testApiKey)
 
                         // Then
                         result.consumed shouldBe false
                         result.remainingTokens shouldBe 0L
                         result.secondsToWaitForRefill shouldBe 0L
-                        result.requestsPerMinute shouldBe 600.0
+                        result.rateLimitEnabled shouldBe true
                     }
                 }
             }

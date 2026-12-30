@@ -3,7 +3,6 @@ package team.themoment.datagsm.openapi.global.security.service
 import org.springframework.stereotype.Component
 import team.themoment.datagsm.common.domain.client.repository.ClientUsageRedisRepository
 import team.themoment.datagsm.common.domain.client.repository.UsageScope
-import team.themoment.datagsm.common.global.usage.UsageCharge
 import team.themoment.datagsm.common.global.usage.UsageRecorder
 import java.time.Clock
 
@@ -15,6 +14,6 @@ class ApiKeyUsageRecorder(
     fun record(
         apiKeyId: Long,
         status: Int,
-        charge: UsageCharge?,
-    ) = recordUsage(apiKeyId.toString(), status, charge = charge)
+        peakBasisPoints: Int?,
+    ) = recordUsage(apiKeyId.toString(), status, peakBasisPoints)
 }

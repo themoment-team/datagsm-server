@@ -6,7 +6,6 @@ import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.web.filter.OncePerRequestFilter
-import team.themoment.datagsm.common.global.usage.UsageCharge
 import team.themoment.datagsm.openapi.global.security.authentication.ApiKeyAuthenticationToken
 import team.themoment.datagsm.openapi.global.security.service.ApiKeyUsageRecorder
 
@@ -44,10 +43,10 @@ class ApiKeyUsageTrackingFilter(
         apiKeyId: Long,
         status: Int,
     ) {
-        recorder.record(apiKeyId, status, request.getAttribute(CHARGE_ATTRIBUTE) as? UsageCharge)
+        recorder.record(apiKeyId, status, request.getAttribute(PEAK_BASIS_POINTS_ATTRIBUTE) as? Int)
     }
 
     companion object {
-        const val CHARGE_ATTRIBUTE = "team.themoment.datagsm.openapi.usageCharge"
+        const val PEAK_BASIS_POINTS_ATTRIBUTE = "team.themoment.datagsm.openapi.peakBasisPoints"
     }
 }

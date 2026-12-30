@@ -46,50 +46,66 @@ class ApiKeyUsageTrackingFilterTest :
 
         afterEach { SecurityContextHolder.clearContext() }
 
-        fun request(decision: Instant): Int {
+        fun request(flush: Boolean = true): Int {
             val response = MockHttpServletResponse()
-            val filter = RateLimitFilter(limiter, ObjectMapper(), Clock.fixed(decision, ZoneOffset.UTC))
+            val filter = RateLimitFilter(limiter, ObjectMapper())
             tracking.doFilter(MockHttpServletRequest("GET", "/v1/clubs"), response) { req, res ->
                 filter.doFilter(req, res, FilterChain { _, _ -> response.status = 403 })
             }
-            recorder.flush()
+            if (flush) recorder.flush()
             return response.status
         }
 
         describe("ApiKeyUsageTrackingFilter 클래스의") {
             describe("doFilter 메서드는") {
-                it("429를 요청과 오류에만 포함한다") {
+                it("429가 발생하면 요청과 오류를 집계하고 소진율을 100%로 기록한다") {
                     // Given
-                    every { limiter.tryConsumeAndReturnRemaining(key) } returns RateLimitConsumeResult(false, 0, 30, 600.0)
+                    every { limiter.tryConsumeAndReturnRemaining(key) } returns RateLimitConsumeResult(false, 0, 30)
 
                     // When
-                    val status = request(hour.plusSeconds(60))
+                    val status = request()
 
                     // Then
                     status shouldBe 429
-                    val delta = mapOf(1 to ClientUsageDelta(1, 1, null, 0, 600.0))
+                    val delta = mapOf(1 to ClientUsageDelta(1, 1, 10000))
                     verify(exactly = 1) { repository.recordBatch("42", hour, any(), 1, delta, UsageScope.API_KEY) }
                 }
 
-                it("분 경계를 넘긴 403 요청은 차감과 응답을 각각 해당 분에 기록한다") {
+                it("충전된 토큰을 다시 사용해 분당 요청 수가 용량을 넘어도 소진율은 100%를 넘지 않는다") {
                     // Given
-                    every { limiter.tryConsumeAndReturnRemaining(key) } returns RateLimitConsumeResult(true, 599, 0, 600.0)
+                    every { limiter.tryConsumeAndReturnRemaining(key) } returnsMany
+                        List(197) { index -> RateLimitConsumeResult(true, maxOf(0L, 99L - index), 0) }
 
                     // When
-                    val status = request(hour.plusSeconds(59))
+                    repeat(197) { request(flush = false) }
+                    recorder.flush()
+
+                    // Then
+                    verify(exactly = 1) {
+                        repository.recordBatch("42", hour, any(), 1, mapOf(1 to ClientUsageDelta(197, 197, 10000)), UsageScope.API_KEY)
+                    }
+                }
+
+                it("분 경계에서 이전 분의 차감까지 반영된 잔여 토큰으로 소진율을 계산한다") {
+                    // Given
+                    every { limiter.tryConsumeAndReturnRemaining(key) } returns RateLimitConsumeResult(true, 28, 0)
+
+                    // When
+                    val status = request()
 
                     // Then
                     status shouldBe 403
-                    val delta = mapOf(0 to ClientUsageDelta(0, 0, null, 1, 600.0), 1 to ClientUsageDelta(1, 1, null))
+                    val delta = mapOf(1 to ClientUsageDelta(1, 1, 7200))
                     verify(exactly = 1) { repository.recordBatch("42", hour, any(), 1, delta, UsageScope.API_KEY) }
                 }
 
                 it("제한이 비활성화된 요청은 사용률 측정 없이 집계한다") {
                     // Given
-                    every { limiter.tryConsumeAndReturnRemaining(key) } returns RateLimitConsumeResult(true, 600, 0)
+                    every { limiter.tryConsumeAndReturnRemaining(key) } returns
+                        RateLimitConsumeResult(true, 100, 0, rateLimitEnabled = false)
 
                     // When
-                    request(hour.plusSeconds(60))
+                    request()
 
                     // Then
                     val delta = mapOf(1 to ClientUsageDelta(1, 1, null))
@@ -101,7 +117,7 @@ class ApiKeyUsageTrackingFilterTest :
                     key.scopes = setOf("*:*")
 
                     // When
-                    request(hour)
+                    request()
 
                     // Then
                     verify(exactly = 0) { limiter.tryConsumeAndReturnRemaining(any()) }
@@ -111,14 +127,14 @@ class ApiKeyUsageTrackingFilterTest :
 
                 it("저장 실패 후 같은 묶음을 재시도하고 실패한 분을 API 키 영역에 표시한다") {
                     // Given
-                    val delta = mapOf(1 to ClientUsageDelta(1, 1, null, 1, 600.0))
+                    val delta = mapOf(1 to ClientUsageDelta(1, 1, 10000))
                     val writers = mutableListOf<String>()
-                    every { limiter.tryConsumeAndReturnRemaining(key) } returns RateLimitConsumeResult(true, 599, 0, 600.0)
+                    every { limiter.tryConsumeAndReturnRemaining(key) } returns RateLimitConsumeResult(true, 0, 0)
                     every { repository.recordBatch("42", hour, capture(writers), 1, delta, UsageScope.API_KEY) } throws
                         DataAccessResourceFailureException("Redis unavailable") andThen Unit
 
                     // When
-                    request(hour.plusSeconds(60))
+                    request()
                     recorder.flush()
 
                     // Then
@@ -134,7 +150,7 @@ class ApiKeyUsageTrackingFilterTest :
                     SecurityContextHolder.clearContext()
 
                     // When
-                    request(hour)
+                    request()
 
                     // Then
                     verify(exactly = 0) { repository.recordBatch(any(), any(), any(), any(), any(), any()) }

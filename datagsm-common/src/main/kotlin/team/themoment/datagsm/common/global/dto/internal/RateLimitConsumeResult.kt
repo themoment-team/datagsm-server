@@ -4,5 +4,5 @@ data class RateLimitConsumeResult(
     val consumed: Boolean,
     val remainingTokens: Long,
     val secondsToWaitForRefill: Long,
-    val requestsPerMinute: Double? = null,
+    val rateLimitEnabled: Boolean = true,
 )

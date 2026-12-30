@@ -168,7 +168,7 @@ class AuthController(
     @GetMapping("/api-keys/my")
     fun getApiKey(): ApiKeyResDto = queryCurrentAccountApiKeyService.execute()
 
-    @Operation(summary = "내 API 키 사용량 조회", description = "현재 분을 제외한 OpenAPI 요청 수와 오류율, 분당 최고 사용률을 조회합니다.")
+    @Operation(summary = "내 API 키 사용량 조회", description = "현재 분을 제외한 OpenAPI 요청 수와 오류율, 토큰 버킷의 최고 소진율을 조회합니다.")
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "사용량 조회 성공"),

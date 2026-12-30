@@ -102,18 +102,18 @@ class ClientUsageRedisRepositoryTest :
             }
 
             describe("recordBatch 메서드는") {
-                it("API 키의 분당 차감 수를 서버별로 합산하고 재시도는 한 번만 반영한다") {
+                it("API 키의 서버별 소진율 중 최댓값을 저장하고 재시도는 한 번만 반영한다") {
                     // Given
                     val hour = Instant.now().truncatedTo(ChronoUnit.HOURS)
-                    val first = mapOf(0 to ClientUsageDelta(250, 0, null, 250, 600.0))
-                    val second = mapOf(0 to ClientUsageDelta(183, 1, null, 182, 600.0))
+                    val first = mapOf(0 to ClientUsageDelta(250, 0, 7200))
+                    val second = mapOf(0 to ClientUsageDelta(183, 1, 5000))
                     val scope = UsageScope.API_KEY
 
                     // When
                     repository.recordBatch("42", hour, "a", 1, first, scope)
                     repository.recordBatch("42", hour, "b", 1, second, scope)
                     repository.recordBatch("42", hour, "a", 1, first, scope)
-                    repository.recordBatch("42", hour, "b", 2, mapOf(1 to ClientUsageDelta(100, 0, null, 100, 600.0)), scope)
+                    repository.recordBatch("42", hour, "b", 2, mapOf(1 to ClientUsageDelta(100, 0, 2000)), scope)
 
                     // Then
                     repository.read("42", hour, Duration.ofMinutes(1), 1, scope).single() shouldBe

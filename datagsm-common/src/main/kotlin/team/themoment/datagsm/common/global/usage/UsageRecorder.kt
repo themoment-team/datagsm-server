@@ -32,37 +32,21 @@ abstract class UsageRecorder(
         clientId: String,
         status: Int,
         peakBasisPoints: Int? = null,
-        charge: UsageCharge? = null,
     ) {
         synchronized(bufferLock) {
-            update(clientId, clock.instant()) { previous ->
-                val peak = maxOf(previous.peakBasisPoints ?: -1, peakBasisPoints ?: -1)
+            val completedAt = clock.instant()
+            val hour = completedAt.truncatedTo(ChronoUnit.HOURS)
+            val minute = Duration.between(hour, completedAt).toMinutes().toInt()
+            val minutes = buffer.getOrPut(ClientHour(clientId, hour)) { mutableMapOf() }
+            val previous = minutes[minute] ?: ClientUsageDelta(0, 0, null)
+            val peak = maxOf(previous.peakBasisPoints ?: -1, peakBasisPoints ?: -1)
+            minutes[minute] =
                 previous.copy(
                     totalRequests = previous.totalRequests + 1,
                     errorRequests = previous.errorRequests + if (status in 400..599) 1 else 0,
                     peakBasisPoints = peak.takeIf { it >= 0 },
                 )
-            }
-            if (charge != null) {
-                update(clientId, charge.at) { previous ->
-                    previous.copy(
-                        chargedRequests = (previous.chargedRequests ?: 0) + if (charge.consumed) 1 else 0,
-                        requestsPerMinute = charge.requestsPerMinute,
-                    )
-                }
-            }
         }
-    }
-
-    private fun update(
-        clientId: String,
-        instant: Instant,
-        transform: (ClientUsageDelta) -> ClientUsageDelta,
-    ) {
-        val hour = instant.truncatedTo(ChronoUnit.HOURS)
-        val minute = Duration.between(hour, instant).toMinutes().toInt()
-        val minutes = buffer.getOrPut(ClientHour(clientId, hour)) { mutableMapOf() }
-        minutes[minute] = transform(minutes[minute] ?: ClientUsageDelta(0, 0, null))
     }
 
     @Scheduled(fixedDelay = 5_000)
@@ -143,9 +127,3 @@ abstract class UsageRecorder(
         val minutes: Map<Int, ClientUsageDelta>,
     )
 }
-
-data class UsageCharge(
-    val at: Instant,
-    val consumed: Boolean,
-    val requestsPerMinute: Double,
-)

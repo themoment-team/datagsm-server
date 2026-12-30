@@ -9,17 +9,15 @@ import org.springframework.http.MediaType
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.web.filter.OncePerRequestFilter
 import team.themoment.datagsm.common.domain.auth.entity.ApiKey
-import team.themoment.datagsm.common.global.usage.UsageCharge
 import team.themoment.datagsm.openapi.global.security.authentication.ApiKeyAuthenticationToken
 import team.themoment.datagsm.openapi.global.security.service.RateLimitService
 import team.themoment.sdk.response.CommonApiResponse
 import tools.jackson.databind.ObjectMapper
-import java.time.Clock
+import kotlin.math.roundToInt
 
 class RateLimitFilter(
     private val rateLimitService: RateLimitService,
     private val objectMapper: ObjectMapper,
-    private val clock: Clock = Clock.systemUTC(),
 ) : OncePerRequestFilter() {
     override fun doFilterInternal(
         request: HttpServletRequest,
@@ -39,13 +37,13 @@ class RateLimitFilter(
         }
 
         val result = rateLimitService.tryConsumeAndReturnRemaining(apiKey)
-        result.requestsPerMinute?.let { limit ->
-            request.setAttribute(
-                ApiKeyUsageTrackingFilter.CHARGE_ATTRIBUTE,
-                UsageCharge(clock.instant(), result.consumed, limit),
-            )
+        val capacity = apiKey.rateLimitCapacity
+        if (result.rateLimitEnabled && capacity > 0) {
+            val remaining = result.remainingTokens.coerceIn(0L, capacity)
+            val peakBasisPoints = ((capacity - remaining).toDouble() / capacity * 10_000).roundToInt()
+            request.setAttribute(ApiKeyUsageTrackingFilter.PEAK_BASIS_POINTS_ATTRIBUTE, peakBasisPoints)
         }
-        response.setHeader("X-RateLimit-Limit", apiKey.rateLimitCapacity.toString())
+        response.setHeader("X-RateLimit-Limit", capacity.toString())
         response.setHeader("X-RateLimit-Remaining", result.remainingTokens.toString())
 
         if (!result.consumed) {
