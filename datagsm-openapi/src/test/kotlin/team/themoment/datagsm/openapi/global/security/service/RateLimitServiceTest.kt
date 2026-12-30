@@ -1,12 +1,17 @@
 package team.themoment.datagsm.openapi.global.security.service
 
+import io.github.bucket4j.BucketConfiguration
+import io.github.bucket4j.distributed.BucketProxy
+import io.github.bucket4j.distributed.proxy.RemoteBucketBuilder
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import io.mockk.every
 import io.mockk.mockk
 import team.themoment.datagsm.common.domain.auth.entity.ApiKey
 import team.themoment.datagsm.common.global.data.ApiKeyEnvironment
 import team.themoment.datagsm.openapi.global.security.service.impl.RateLimitServiceImpl
 import java.util.UUID
+import java.util.function.Supplier
 
 class RateLimitServiceTest :
     DescribeSpec({
@@ -153,7 +158,7 @@ class RateLimitServiceTest :
                 }
 
                 context("Rate limit이 활성화되어 있을 때") {
-                    it("제한 활성화 상태와 토큰 소비 결과를 반환한다") {
+                    it("토큰 충전까지 0.6초가 남으면 재시도 대기 시간을 1초로 올림한다") {
                         // Given
                         val apiKeyEnvironment =
                             ApiKeyEnvironment(
@@ -170,13 +175,19 @@ class RateLimitServiceTest :
                             )
                         val rateLimitService = RateLimitServiceImpl(mockProxyManager, apiKeyEnvironment)
 
+                        val builder = mockk<RemoteBucketBuilder<String>>()
+                        val bucket = mockk<BucketProxy>(relaxed = true)
+                        every { mockProxyManager.builder() } returns builder
+                        every { builder.build(any(), any<Supplier<BucketConfiguration>>()) } returns bucket
+                        every { bucket.tryConsumeAndReturnRemaining(1).nanosToWaitForRefill } returns 600_000_000L
+
                         // When
                         val result = rateLimitService.tryConsumeAndReturnRemaining(testApiKey)
 
                         // Then
                         result.consumed shouldBe false
                         result.remainingTokens shouldBe 0L
-                        result.secondsToWaitForRefill shouldBe 0L
+                        result.secondsToWaitForRefill shouldBe 1L
                         result.rateLimitEnabled shouldBe true
                     }
                 }

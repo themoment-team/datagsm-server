@@ -73,5 +73,5 @@ class RateLimitServiceImpl(
             .build()
     }
 
-    private fun nanosToSeconds(nanos: Long) = nanos / 1_000_000_000
+    private fun nanosToSeconds(nanos: Long) = Math.ceilDiv(nanos, 1_000_000_000L)
 }
