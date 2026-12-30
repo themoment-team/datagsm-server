@@ -66,8 +66,6 @@ interface StudentJpaCustomRepository {
 
     fun findAllEnrolledStudents(): List<StudentJpaEntity>
 
-    fun bulkUpdateEmails(emailUpdates: Map<Long, String>)
-
     fun bulkUpdateStudentFields(updates: List<StudentBulkUpdateDto>)
 
     fun bulkClearClubReferences(clubs: List<ClubJpaEntity>)
