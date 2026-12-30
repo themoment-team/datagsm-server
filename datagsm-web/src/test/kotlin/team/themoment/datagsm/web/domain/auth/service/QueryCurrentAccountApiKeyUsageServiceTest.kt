@@ -41,6 +41,22 @@ class QueryCurrentAccountApiKeyUsageServiceTest :
 
         describe("QueryCurrentAccountApiKeyUsageService 클래스의") {
             describe("execute 메서드는") {
+                it("분 경계 직후에는 저장 유예 시간이 지난 분까지만 조회한다") {
+                    // Given
+                    val queryTime = Clock.fixed(to.plusSeconds(5), ZoneOffset.UTC)
+                    val query = QueryCurrentAccountApiKeyUsageServiceImpl(keys, user, usage, queryTime)
+                    val end = to.minusSeconds(60)
+                    val from = end.minus(Duration.ofHours(24))
+                    every { usage.read("42", from, Duration.ofHours(1), 24, UsageScope.API_KEY) } returns
+                        List(24) { ClientUsageBucket(0, 0, null, true) }
+
+                    // When
+                    val result = query.execute("24h")
+
+                    // Then
+                    result.series.last().to shouldBe end
+                }
+
                 listOf(Triple("24h", 1L, 24), Triple("7d", 24L, 7), Triple("30d", 24L, 30)).forEach { (period, hours, count) ->
                     it("${period}의 완료된 분만 조회하고 키 교체 후에도 같은 이력을 반환한다") {
                         // Given

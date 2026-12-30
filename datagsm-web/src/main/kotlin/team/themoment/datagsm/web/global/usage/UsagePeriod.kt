@@ -29,7 +29,7 @@ enum class UsagePeriod(
         clock: Clock,
         scope: UsageScope,
     ): UsageSummary {
-        val to = clock.instant().truncatedTo(ChronoUnit.MINUTES)
+        val to = clock.instant().minusSeconds(10).truncatedTo(ChronoUnit.MINUTES)
         val from = to.minus(interval.multipliedBy(count.toLong()))
         val buckets =
             try {
