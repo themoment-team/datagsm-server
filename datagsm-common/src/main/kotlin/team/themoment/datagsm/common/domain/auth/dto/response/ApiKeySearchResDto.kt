@@ -8,5 +8,5 @@ data class ApiKeySearchResDto(
     @field:Schema(description = "전체 API 키 수", example = "20")
     val totalElements: Long,
     @field:Schema(description = "API 키 목록")
-    val apiKeys: List<ApiKeyResDto>,
+    val apiKeys: List<AdminApiKeyResDto>,
 )
