@@ -13,10 +13,12 @@ import team.themoment.datagsm.common.domain.student.entity.StudentJpaEntity
 import team.themoment.datagsm.common.domain.student.entity.constant.StudentRole
 import team.themoment.datagsm.common.domain.student.repository.StudentJpaRepository
 import team.themoment.datagsm.web.domain.student.service.GraduateThirdGradeStudentsService
+import team.themoment.datagsm.web.domain.student.support.StudentEnrollmentTerminator
 
 @Service
 class GraduateThirdGradeStudentsServiceImpl(
     private val studentJpaRepository: StudentJpaRepository,
+    private val studentEnrollmentTerminator: StudentEnrollmentTerminator,
     private val applicationEventPublisher: ApplicationEventPublisher,
 ) : GraduateThirdGradeStudentsService {
     @Transactional
@@ -28,15 +30,7 @@ class GraduateThirdGradeStudentsServiceImpl(
                 EventChangeItem(index, generateStudentEventObject(student))
             }
 
-        thirdGradeStudents.forEach { student ->
-            student.role = StudentRole.GRADUATE
-            student.major = null
-            student.specialty = null
-            student.studentNumber = null
-            student.dormitoryRoomNumber = null
-            student.majorClub = null
-            student.autonomousClub = null
-        }
+        studentEnrollmentTerminator.terminate(thirdGradeStudents, StudentRole.GRADUATE)
 
         val news =
             thirdGradeStudents.mapIndexed { index, student ->
