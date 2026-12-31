@@ -1,8 +1,11 @@
 package team.themoment.datagsm.oauth.authorization.domain.account.service.impl
 
+import org.springframework.data.redis.core.RedisTemplate
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import team.themoment.datagsm.common.domain.account.dto.request.VerifyPasswordResetCodeReqDto
+import team.themoment.datagsm.common.domain.account.entity.PasswordResetCodeRedisEntity
 import team.themoment.datagsm.common.domain.account.repository.AccountJpaRepository
 import team.themoment.datagsm.common.domain.account.repository.PasswordResetCodeRedisRepository
 import team.themoment.datagsm.common.domain.mfa.dto.response.MfaChallengeResDto
@@ -14,15 +17,18 @@ import team.themoment.datagsm.oauth.authorization.global.security.annotation.Pas
 import team.themoment.datagsm.oauth.authorization.global.security.annotation.PasswordResetRateLimited
 import team.themoment.datagsm.oauth.authorization.global.util.EmailCodeValidator
 import team.themoment.sdk.exception.ExpectedException
+import java.time.Duration
 
 @Service
 class CreatePasswordResetMfaChallengeServiceImpl(
     private val passwordResetCodeRedisRepository: PasswordResetCodeRedisRepository,
     private val accountJpaRepository: AccountJpaRepository,
     private val mfaAuthenticator: MfaAuthenticator,
+    private val redisTemplate: RedisTemplate<String, String>,
 ) : CreatePasswordResetMfaChallengeService {
     // 재설정 코드를 맞혀 볼 수 있는 또 하나의 입구라, 코드 검증과 같은 버킷에서 함께 센다.
     @PasswordResetRateLimited(type = PasswordResetRateLimitType.CHECK_CODE)
+    @Transactional(readOnly = true)
     override fun execute(reqDto: VerifyPasswordResetCodeReqDto): MfaChallengeResDto {
         val passwordResetCode =
             EmailCodeValidator.validatePasswordResetCode(reqDto.email, reqDto.code, passwordResetCodeRedisRepository)
@@ -40,11 +46,12 @@ class CreatePasswordResetMfaChallengeServiceImpl(
                 ?: throw ExpectedException("등록된 패스키가 없습니다.", HttpStatus.CONFLICT)
 
         // 패스키로 인증하는 사이에 재설정 코드가 먼저 만료되지 않게 한다.
-        passwordResetCodeRedisRepository.save(passwordResetCode.copy(ttl = CODE_TTL_SECONDS))
+        // 통째로 다시 저장하면 그 사이에 사용된 코드가 되살아나거나 새로 받은 코드를 덮어쓴다.
+        redisTemplate.expire("${PasswordResetCodeRedisEntity.KEYSPACE}:${passwordResetCode.email}", CODE_TTL)
         return challenge
     }
 
     companion object {
-        private const val CODE_TTL_SECONDS = 300L
+        private val CODE_TTL = Duration.ofMinutes(5)
     }
 }
