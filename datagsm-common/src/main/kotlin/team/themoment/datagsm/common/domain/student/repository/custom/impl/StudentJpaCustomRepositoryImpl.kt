@@ -48,7 +48,7 @@ class StudentJpaCustomRepositoryImpl(
         sortBy: StudentSortBy?,
         sortDirection: SortDirection,
     ): Page<StudentJpaEntity> {
-        val orderSpecifier = createOrderSpecifier(sortBy, sortDirection)
+        val orderSpecifiers = createOrderSpecifiers(sortBy, sortDirection)
 
         // 1쿼리: 페이지네이션 적용하여 student ID만 조회
         val studentIds =
@@ -71,9 +71,8 @@ class StudentJpaCustomRepositoryImpl(
                     if (!onlyEnrolled && !includeGraduates) studentJpaEntity.role.ne(StudentRole.GRADUATE) else null,
                     if (!onlyEnrolled && !includeWithdrawn) studentJpaEntity.role.ne(StudentRole.WITHDRAWN) else null,
                     if (onlyEnrolled) studentJpaEntity.role.notIn(StudentRole.GRADUATE, StudentRole.WITHDRAWN) else null,
-                ).apply {
-                    orderSpecifier?.let { orderBy(*it) }
-                }.offset(pageable.offset)
+                ).orderBy(*orderSpecifiers)
+                .offset(pageable.offset)
                 .limit(pageable.pageSize.toLong())
                 .fetch()
 
@@ -89,7 +88,7 @@ class StudentJpaCustomRepositoryImpl(
                     .leftJoin(studentJpaEntity.autonomousClub)
                     .fetchJoin()
                     .where(studentJpaEntity.id.`in`(studentIds))
-                    .apply { orderSpecifier?.let { orderBy(*it) } }
+                    .orderBy(*orderSpecifiers)
                     .fetch()
             }
 
@@ -118,13 +117,27 @@ class StudentJpaCustomRepositoryImpl(
         return PageableExecutionUtils.getPage(content, pageable) { countQuery.fetchOne() ?: 0L }
     }
 
-    private fun createOrderSpecifier(
+    // 정렬 값이 같은 학생의 순서가 정해지지 않으면 페이지 사이에 학생이 겹치거나 빠지므로, 고유한 ID로 순서를 확정한다.
+    private fun createOrderSpecifiers(
         sortBy: StudentSortBy?,
         sortDirection: SortDirection,
-    ): Array<OrderSpecifier<*>>? {
-        if (sortBy == null) return null
+    ): Array<OrderSpecifier<*>> {
+        val idOrder = studentJpaEntity.id.asc()
 
         return when (sortBy) {
+            null -> {
+                arrayOf(idOrder)
+            }
+
+            StudentSortBy.ID -> {
+                arrayOf(
+                    when (sortDirection) {
+                        SortDirection.ASC -> idOrder
+                        SortDirection.DESC -> studentJpaEntity.id.desc()
+                    },
+                )
+            }
+
             StudentSortBy.STUDENT_NUMBER -> {
                 when (sortDirection) {
                     SortDirection.ASC -> {
@@ -132,6 +145,7 @@ class StudentJpaCustomRepositoryImpl(
                             studentJpaEntity.studentNumber.studentGrade.asc(),
                             studentJpaEntity.studentNumber.studentClass.asc(),
                             studentJpaEntity.studentNumber.studentNumber.asc(),
+                            idOrder,
                         )
                     }
 
@@ -140,6 +154,7 @@ class StudentJpaCustomRepositoryImpl(
                             studentJpaEntity.studentNumber.studentGrade.desc(),
                             studentJpaEntity.studentNumber.studentClass.desc(),
                             studentJpaEntity.studentNumber.studentNumber.desc(),
+                            idOrder,
                         )
                     }
                 }
@@ -152,13 +167,13 @@ class StudentJpaCustomRepositoryImpl(
                         SortDirection.ASC -> path.asc().nullsLast()
                         SortDirection.DESC -> path.desc().nullsLast()
                     },
+                    idOrder,
                 )
             }
 
             else -> {
                 val path =
                     when (sortBy) {
-                        StudentSortBy.ID -> studentJpaEntity.id
                         StudentSortBy.NAME -> studentJpaEntity.name
                         StudentSortBy.EMAIL -> studentJpaEntity.email
                         StudentSortBy.GRADE -> studentJpaEntity.studentNumber.studentGrade
@@ -173,6 +188,7 @@ class StudentJpaCustomRepositoryImpl(
                         SortDirection.ASC -> path.asc()
                         SortDirection.DESC -> path.desc()
                     },
+                    idOrder,
                 )
             }
         }
@@ -323,7 +339,7 @@ class StudentJpaCustomRepositoryImpl(
         sortBy: StudentSortBy?,
         sortDirection: SortDirection,
     ): Page<StudentJpaEntity> {
-        val orderSpecifier = createOrderSpecifier(sortBy, sortDirection)
+        val orderSpecifiers = createOrderSpecifiers(sortBy, sortDirection)
 
         // 1쿼리: 페이지네이션 적용하여 student ID만 조회
         val studentIds =
@@ -351,9 +367,8 @@ class StudentJpaCustomRepositoryImpl(
                     if (!onlyEnrolled && !includeGraduates) studentJpaEntity.role.ne(StudentRole.GRADUATE) else null,
                     if (!onlyEnrolled && !includeWithdrawn) studentJpaEntity.role.ne(StudentRole.WITHDRAWN) else null,
                     if (onlyEnrolled) studentJpaEntity.role.notIn(StudentRole.GRADUATE, StudentRole.WITHDRAWN) else null,
-                ).apply {
-                    orderSpecifier?.let { orderBy(*it) }
-                }.offset(pageable.offset)
+                ).orderBy(*orderSpecifiers)
+                .offset(pageable.offset)
                 .limit(pageable.pageSize.toLong())
                 .fetch()
 
@@ -369,7 +384,7 @@ class StudentJpaCustomRepositoryImpl(
                     .leftJoin(studentJpaEntity.autonomousClub)
                     .fetchJoin()
                     .where(studentJpaEntity.id.`in`(studentIds))
-                    .apply { orderSpecifier?.let { orderBy(*it) } }
+                    .orderBy(*orderSpecifiers)
                     .fetch()
             }
 
