@@ -17,9 +17,11 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfigurationSource
 import team.themoment.datagsm.common.domain.auth.repository.ApiKeyJpaRepository
 import team.themoment.datagsm.openapi.global.security.filter.ApiKeyAuthenticationFilter
+import team.themoment.datagsm.openapi.global.security.filter.ApiKeyUsageTrackingFilter
 import team.themoment.datagsm.openapi.global.security.filter.RateLimitFilter
 import team.themoment.datagsm.openapi.global.security.handler.CustomAuthenticationEntryPoint
 import team.themoment.datagsm.openapi.global.security.provider.CurrentUserProvider
+import team.themoment.datagsm.openapi.global.security.service.ApiKeyUsageRecorder
 import team.themoment.datagsm.openapi.global.security.service.RateLimitService
 import tools.jackson.databind.ObjectMapper
 
@@ -31,6 +33,7 @@ class SecurityConfig(
     private val apiKeyJpaRepository: ApiKeyJpaRepository,
     private val customAuthenticationEntryPoint: CustomAuthenticationEntryPoint,
     private val rateLimitService: RateLimitService,
+    private val apiKeyUsageRecorder: ApiKeyUsageRecorder,
     private val objectMapper: ObjectMapper,
     private val currentUserProvider: CurrentUserProvider,
 ) {
@@ -47,9 +50,12 @@ class SecurityConfig(
             .addFilterBefore(
                 ApiKeyAuthenticationFilter(apiKeyJpaRepository, objectMapper),
                 UsernamePasswordAuthenticationFilter::class.java,
-            ).addFilterBefore(
+            ).addFilterAfter(
+                ApiKeyUsageTrackingFilter(apiKeyUsageRecorder),
+                ApiKeyAuthenticationFilter::class.java,
+            ).addFilterAfter(
                 RateLimitFilter(rateLimitService, objectMapper),
-                UsernamePasswordAuthenticationFilter::class.java,
+                ApiKeyUsageTrackingFilter::class.java,
             ).authorizeHttpRequests {
                 it.anyRequest().permitAll()
             }

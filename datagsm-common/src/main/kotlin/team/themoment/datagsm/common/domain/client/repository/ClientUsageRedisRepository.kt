@@ -18,6 +18,7 @@ class ClientUsageRedisRepository(
         writerId: String,
         sequence: Long,
         minutes: Map<Int, ClientUsageDelta>,
+        scope: UsageScope = UsageScope.CLIENT,
     ) {
         val args =
             buildList {
@@ -25,6 +26,7 @@ class ClientUsageRedisRepository(
                 add(sequence.toString())
                 add(expiresAt(hour))
                 add(failureField(writerId, sequence))
+                add(scope.peakField)
                 minutes.forEach { (minute, delta) ->
                     add(minute.toString())
                     add(delta.totalRequests.toString())
@@ -34,7 +36,7 @@ class ClientUsageRedisRepository(
             }
         redisTemplate.execute(
             RECORD_SCRIPT,
-            listOf(usageKey(clientId, hour)),
+            listOf(usageKey(scope, clientId, hour)),
             *args.toTypedArray(),
         )
     }
@@ -45,11 +47,12 @@ class ClientUsageRedisRepository(
         writerId: String,
         sequence: Long,
         minutes: Set<Int>,
+        scope: UsageScope = UsageScope.CLIENT,
     ) {
         val fields = minutes.map { "$it:failures" }
         redisTemplate.execute(
             RECORD_FAILURE_SCRIPT,
-            listOf(usageKey(clientId, hour)),
+            listOf(usageKey(scope, clientId, hour)),
             "batch:$writerId",
             sequence.toString(),
             expiresAt(hour),
@@ -63,6 +66,7 @@ class ClientUsageRedisRepository(
         from: Instant,
         interval: Duration,
         count: Int,
+        scope: UsageScope = UsageScope.CLIENT,
     ): List<ClientUsageBucket> {
         val slices =
             (0 until count).flatMap { index ->
@@ -79,7 +83,7 @@ class ClientUsageRedisRepository(
         val statsByBucket =
             slices
                 .chunked(PIPELINE_BATCH_SIZE)
-                .flatMap { batch -> readBatch(clientId, batch) }
+                .flatMap { batch -> readBatch(clientId, batch, scope) }
                 .groupBy({ it.first }, { it.second })
         return List(count) { index ->
             val parts = statsByBucket.getValue(index)
@@ -95,6 +99,7 @@ class ClientUsageRedisRepository(
     private fun readBatch(
         clientId: String,
         slices: List<HourSlice>,
+        scope: UsageScope,
     ): List<Pair<Int, ClientUsageBucket>> {
         val results =
             redisTemplate.executePipelined(
@@ -102,20 +107,23 @@ class ClientUsageRedisRepository(
                     val hashes = connection.hashCommands()
                     slices.forEach { slice ->
                         hashes.hMGet(
-                            usageKey(clientId, slice.hour).encodeToByteArray(),
-                            *slice.usageFields().map { it.encodeToByteArray() }.toTypedArray(),
+                            usageKey(scope, clientId, slice.hour).encodeToByteArray(),
+                            *slice.usageFields(scope).map { it.encodeToByteArray() }.toTypedArray(),
                         )
-                        hashes.hMGet(
-                            coverageKey(slice.hour).encodeToByteArray(),
-                            *slice.minutes.map { it.toString().encodeToByteArray() }.toTypedArray(),
-                        )
+                        if (scope == UsageScope.CLIENT) {
+                            hashes.hMGet(
+                                coverageKey(slice.hour).encodeToByteArray(),
+                                *slice.minutes.map { it.toString().encodeToByteArray() }.toTypedArray(),
+                            )
+                        }
                     }
                     null
                 },
             )
         return slices.mapIndexed { index, slice ->
-            val counters = (results[index * 2] as List<*>).chunked(FIELDS.size)
-            val coverage = results[index * 2 + 1] as List<*>
+            val offset = if (scope == UsageScope.CLIENT) index * 2 else index
+            val counters = (results[offset] as List<*>).chunked(scope.fields.size)
+            val coverage = if (scope == UsageScope.CLIENT) results[offset + 1] as List<*> else emptyList<Any>()
             val hasPendingFailures = counters.any { ((it[3] as String?)?.toLong() ?: 0L) > 0 }
             val hasLegacyFailures = coverage.any { (((it as String?)?.toInt() ?: 0) and FAILURE_MASK) != 0 }
             slice.bucketIndex to
@@ -133,24 +141,24 @@ class ClientUsageRedisRepository(
         val hour: Instant,
         val minutes: IntRange,
     ) {
-        fun usageFields(): List<String> =
+        fun usageFields(scope: UsageScope): List<String> =
             if (minutes.first == 0 && minutes.last == 59) {
-                FIELDS
+                scope.fields
             } else {
-                minutes.flatMap { minute -> FIELDS.map { field -> "$minute:$field" } }
+                minutes.flatMap { minute -> scope.fields.map { field -> "$minute:$field" } }
             }
     }
 
     private companion object {
         const val PIPELINE_BATCH_SIZE = 128
         const val FAILURE_MASK = 16
-        val FIELDS = listOf("total", "errors", "peak", "failures")
         val RETENTION: Duration = Duration.ofDays(35)
 
         fun usageKey(
+            scope: UsageScope,
             clientId: String,
             hour: Instant,
-        ): String = "client_usage:v1:counts:$clientId:${hour.epochSecond}"
+        ): String = "${scope.prefix}:v1:counts:$clientId:${hour.epochSecond}"
 
         fun coverageKey(hour: Instant): String = "client_usage:v1:coverage:${hour.epochSecond}"
 
@@ -183,13 +191,13 @@ class ClientUsageRedisRepository(
                     table.insert(updates, math.max(0, previous - count))
                 end
                 local function addCounters(prefix, total, errors, peak)
-                    local current = redis.call('HMGET', key, prefix .. 'total', prefix .. 'errors', prefix .. 'peak')
+                    local current = redis.call('HMGET', key, prefix .. 'total', prefix .. 'errors', prefix .. ARGV[5])
                     table.insert(updates, prefix .. 'total')
                     table.insert(updates, string.format('%.0f', (tonumber(current[1]) or 0) + total))
                     table.insert(updates, prefix .. 'errors')
                     table.insert(updates, string.format('%.0f', (tonumber(current[2]) or 0) + errors))
                     if peak and peak > (tonumber(current[3]) or -1) then
-                        table.insert(updates, prefix .. 'peak')
+                        table.insert(updates, prefix .. ARGV[5])
                         table.insert(updates, peak)
                     end
                 end
@@ -197,7 +205,7 @@ class ClientUsageRedisRepository(
                 local hourTotal = 0
                 local hourErrors = 0
                 local hourPeak = nil
-                for i = 5, #ARGV, 4 do
+                for i = 6, #ARGV, 4 do
                     local total = tonumber(ARGV[i + 1])
                     local errors = tonumber(ARGV[i + 2])
                     local peak = tonumber(ARGV[i + 3])
@@ -214,7 +222,7 @@ class ClientUsageRedisRepository(
 
                 addCounters('', hourTotal, hourErrors, hourPeak)
                 if hadFailure then
-                    clearFailure('failures', (#ARGV - 4) / 4)
+                    clearFailure('failures', (#ARGV - 5) / 4)
                 end
                 redis.call('HSET', key, unpack(updates))
                 if hadFailure then
@@ -251,6 +259,20 @@ class ClientUsageRedisRepository(
                 Long::class.java,
             )
     }
+}
+
+enum class UsageScope(
+    val prefix: String,
+    val peakField: String,
+) {
+    CLIENT("client_usage", "peak"),
+
+    // API key peak used to measure requests per minute against the refill rate.
+    // Read bucketPeak separately so those values cannot inflate token depletion percentages.
+    API_KEY("api_key_usage", "bucketPeak"),
+    ;
+
+    val fields = listOf("total", "errors", peakField, "failures")
 }
 
 data class ClientUsageDelta(
