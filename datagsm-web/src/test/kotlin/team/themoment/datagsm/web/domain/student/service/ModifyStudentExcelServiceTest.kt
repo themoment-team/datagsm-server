@@ -126,7 +126,7 @@ class ModifyStudentExcelServiceTest :
                             id = 1L
                             name = "기존이름"
                             studentNumber = StudentNumber(1, 1, 1)
-                            email = "old@gsm.hs.kr"
+                            email = "hong@gsm.hs.kr"
                             major = Major.AI
                             role = StudentRole.GENERAL_STUDENT
                             sex = Sex.WOMAN
@@ -153,7 +153,6 @@ class ModifyStudentExcelServiceTest :
                         every { mockClubRepository.findAllByNameInAndType(listOf("창체동아리B"), ClubType.AUTONOMOUS_CLUB) } returns
                             listOf(autonomousClub)
                         every { mockStudentRepository.bulkUpdateStudentFields(any<List<StudentBulkUpdateDto>>()) } just Runs
-                        every { mockStudentRepository.bulkUpdateEmails(any()) } just Runs
                     }
 
                     it("학생 정보를 수정하고 성공 메시지를 반환해야 한다") {
@@ -179,7 +178,6 @@ class ModifyStudentExcelServiceTest :
                                 },
                             )
                         }
-                        verify { mockStudentRepository.bulkUpdateEmails(match { it[1L] == "hong@gsm.hs.kr" }) }
                     }
 
                     it("STUDENT_UPDATED 이벤트의 old는 수정 전, new는 수정 후 값을 담는다") {
@@ -212,21 +210,20 @@ class ModifyStudentExcelServiceTest :
 
                         // 수정 전 값
                         old.name shouldBe "기존이름"
-                        old.email shouldBe "old@gsm.hs.kr"
                         old.major shouldBe Major.AI.name
                         old.sex shouldBe Sex.WOMAN.name
 
                         // 엑셀로 덮어쓴 값
                         new.name shouldBe "홍길동"
-                        new.email shouldBe "hong@gsm.hs.kr"
                         new.major shouldBe Major.SW_DEVELOPMENT.name
                         new.sex shouldBe Sex.MAN.name
                         new.dormitoryRoom shouldBe 301
                         new.majorClubName shouldBe "SW개발동아리"
                         new.autonomousClubName shouldBe "창체동아리B"
 
-                        // 엑셀이 수정하지 않는 학번은 보존된다
+                        // 엑셀이 수정하지 않는 학번과 이메일은 보존된다
                         new.studentNumber shouldBe old.studentNumber
+                        new.email shouldBe old.email
                     }
                 }
 
@@ -613,6 +610,41 @@ class ModifyStudentExcelServiceTest :
                     }
                 }
 
+                context("학번은 같지만 이메일이 DB와 다를 때") {
+                    val file =
+                        MockMultipartFile(
+                            "file",
+                            "students.xlsx",
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            createValidExcelFile(),
+                        )
+
+                    beforeEach {
+                        every { mockStudentRepository.findAllStudents() } returns
+                            listOf(
+                                StudentJpaEntity().apply {
+                                    id = 1L
+                                    name = "김철수"
+                                    studentNumber = StudentNumber(1, 1, 1)
+                                    email = "kim@gsm.hs.kr"
+                                },
+                            )
+                    }
+
+                    it("다른 학생의 정보를 덮어쓰지 않고 거부해야 한다") {
+                        val exception =
+                            shouldThrow<ExpectedException> {
+                                modifyStudentExcelService.execute(file)
+                            }
+
+                        exception.message shouldBe
+                            "학번과 이메일이 등록된 학생 정보와 일치하지 않습니다. 학번과 이메일은 엑셀로 변경할 수 없습니다."
+                        exception.statusCode shouldBe HttpStatus.BAD_REQUEST
+                        verify(exactly = 0) { mockStudentRepository.bulkUpdateStudentFields(any()) }
+                        verify(exactly = 0) { mockApplicationEventPublisher.publishEvent(any<EventDispatchRequested>()) }
+                    }
+                }
+
                 context("존재하지 않는 전공동아리를 참조할 때") {
                     val excelBytes = createValidExcelFile()
                     val file =
@@ -626,6 +658,7 @@ class ModifyStudentExcelServiceTest :
                     val existingStudent =
                         StudentJpaEntity().apply {
                             studentNumber = StudentNumber(1, 1, 1)
+                            email = "hong@gsm.hs.kr"
                         }
 
                     beforeEach {
@@ -792,7 +825,6 @@ class ModifyStudentExcelServiceTest :
                         every { mockClubRepository.findAllByNameInAndType(any(), ClubType.AUTONOMOUS_CLUB) } returns
                             listOf(autonomousClub)
                         every { mockStudentRepository.bulkUpdateStudentFields(any<List<StudentBulkUpdateDto>>()) } just Runs
-                        every { mockStudentRepository.bulkUpdateEmails(any()) } just Runs
                     }
 
                     listOf(StudentRole.GRADUATE, StudentRole.WITHDRAWN).forEach { newRole ->
@@ -807,7 +839,6 @@ class ModifyStudentExcelServiceTest :
                             exception.message shouldBe "졸업생이나 자퇴생으로의 소속 변경은 전용 API를 사용해야 합니다."
                             exception.statusCode shouldBe HttpStatus.BAD_REQUEST
                             verify(exactly = 0) { mockStudentRepository.bulkUpdateStudentFields(any()) }
-                            verify(exactly = 0) { mockStudentRepository.bulkUpdateEmails(any()) }
                             verify(exactly = 0) { mockApplicationEventPublisher.publishEvent(any<EventDispatchRequested>()) }
                         }
                     }

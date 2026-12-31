@@ -112,6 +112,14 @@ class ModifyStudentExcelServiceImpl(
             )
         }
 
+        // 학번은 해마다 다른 학생에게 넘어가므로, 이메일까지 같아야 같은 학생으로 보고 덮어쓴다
+        if (excelData.any { dto -> dto.number?.let { existingStudents.getValue(it).email } != dto.email }) {
+            throw ExpectedException(
+                "학번과 이메일이 등록된 학생 정보와 일치하지 않습니다. 학번과 이메일은 엑셀로 변경할 수 없습니다.",
+                HttpStatus.BAD_REQUEST,
+            )
+        }
+
         val majorClubs = excelData.mapNotNull { it.majorClub }.distinct()
         val autonomousClubs = excelData.mapNotNull { it.autonomousClub }.distinct()
 
@@ -168,20 +176,10 @@ class ModifyStudentExcelServiceImpl(
 
         studentJpaRepository.bulkUpdateStudentFields(bulkUpdates)
 
-        val emailUpdates =
-            excelData
-                .mapNotNull { dto ->
-                    dto.number?.let { number ->
-                        existingStudents[number]?.id?.let { id -> id to dto.email }
-                    }
-                }.toMap()
-        studentJpaRepository.bulkUpdateEmails(emailUpdates)
-
         val newObjects =
             bulkUpdates.mapIndexed { index, update ->
                 oldObjects[index].copy(
                     name = update.name,
-                    email = emailUpdates.getValue(update.id),
                     sex = update.sex.name,
                     major = update.major?.name,
                     role = update.role.name,
