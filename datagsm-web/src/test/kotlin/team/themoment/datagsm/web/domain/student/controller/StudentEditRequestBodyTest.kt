@@ -20,7 +20,7 @@ class StudentEditRequestBodyTest :
         val factory = Validation.buildDefaultValidatorFactory()
         afterSpec { factory.close() }
 
-        val service = ApplyStudentEditRequestServiceImpl(mockk(), mockk(), mockk())
+        val service = ApplyStudentEditRequestServiceImpl(mockk(), mockk(), mockk(), factory.validator)
         val controller = StudentEditRequestController(service, mockk(), mockk(), mockk())
         val handler = GlobalExceptionHandler(environment = mockk(), errorMessageResolver = mockk(), templateEngine = mockk())
 

@@ -91,7 +91,7 @@ class StudentEditRequestServiceTest :
             }
             every { requests.findByIdForUpdate(any()) } answers { saved.find { it.id == firstArg<Long>() } }
             every { requests.findById(any()) } answers { Optional.ofNullable(saved.find { it.id == firstArg<Long>() }) }
-            applyService = ApplyStudentEditRequestServiceImpl(provider, requests, clubs)
+            applyService = ApplyStudentEditRequestServiceImpl(provider, requests, clubs, mockk(relaxed = true))
             queryService = QueryStudentEditRequestServiceImpl(requests, clubs)
             val modifyService = ModifyStudentServiceImpl(mockk(), clubs, publisher)
             acceptService = AcceptStudentEditRequestServiceImpl(requests, clubs, modifyService, publisher)

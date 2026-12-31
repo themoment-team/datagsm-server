@@ -1,5 +1,6 @@
 package team.themoment.datagsm.web.domain.student.service.impl
 
+import jakarta.validation.Validator
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -19,6 +20,7 @@ class ApplyStudentEditRequestServiceImpl(
     private val currentUserProvider: CurrentUserProvider,
     private val requestRepository: StudentEditRequestJpaRepository,
     private val clubRepository: ClubJpaRepository,
+    private val validator: Validator,
 ) : ApplyStudentEditRequestService {
     @Transactional
     override fun execute(body: JsonNode): ApplyStudentEditResDto {
@@ -72,7 +74,7 @@ class ApplyStudentEditRequestServiceImpl(
 
     private fun parseRequest(body: JsonNode): ApplyStudentEditReqDto {
         val selected = body.path("fields")
-        if (!selected.isArray || selected.isEmpty) {
+        if (!selected.isArray) {
             throw ExpectedException("변경할 항목을 선택해야 합니다.", HttpStatus.BAD_REQUEST)
         }
         val fields =
@@ -88,11 +90,11 @@ class ApplyStudentEditRequestServiceImpl(
         if (room != null && (!room.isIntegralNumber || !room.canConvertToInt())) {
             throw ExpectedException("기숙사 호실은 정수로 입력해야 합니다.", HttpStatus.BAD_REQUEST)
         }
-        val roomNumber = room?.intValue()
-        if (roomNumber != null && roomNumber !in 201..518) {
-            throw ExpectedException("기숙사 호실은 201부터 518까지 입력해야 합니다.", HttpStatus.BAD_REQUEST)
+        val reqDto = ApplyStudentEditReqDto(fields, room?.intValue(), clubId(body, "majorClubId"), clubId(body, "autonomousClubId"))
+        validator.validate(reqDto).firstOrNull()?.let {
+            throw ExpectedException(it.message, HttpStatus.BAD_REQUEST)
         }
-        return ApplyStudentEditReqDto(fields, roomNumber, clubId(body, "majorClubId"), clubId(body, "autonomousClubId"))
+        return reqDto
     }
 
     private fun clubId(
