@@ -111,6 +111,42 @@ class ModifyAccountRoleServiceTest :
                     }
                 }
 
+                context("어드민이 다른 ADMIN 계정의 권한을 변경하려 할 때") {
+                    val target = account(2L, AccountRole.ADMIN)
+                    val admin = account(1L, AccountRole.ADMIN)
+
+                    beforeEach {
+                        every { mockAccountRepository.findById(2L) } returns Optional.of(target)
+                        every { mockCurrentUserProvider.getCurrentAccount() } returns admin
+                    }
+
+                    it("FORBIDDEN ExpectedException이 발생하고 권한이 유지되어야 한다") {
+                        val ex =
+                            shouldThrow<ExpectedException> {
+                                modifyAccountRoleService.execute(2L, ModifyAccountRoleReqDto(AccountRole.USER))
+                            }
+                        ex.message shouldBe "어드민 계정의 권한은 최고 관리자만 변경할 수 있습니다."
+                        ex.statusCode shouldBe HttpStatus.FORBIDDEN
+                        target.role shouldBe AccountRole.ADMIN
+                    }
+                }
+
+                context("최고 관리자가 ADMIN 계정의 권한을 USER로 변경할 때") {
+                    val target = account(2L, AccountRole.ADMIN)
+                    val root = account(1L, AccountRole.ROOT)
+
+                    beforeEach {
+                        every { mockAccountRepository.findById(2L) } returns Optional.of(target)
+                        every { mockCurrentUserProvider.getCurrentAccount() } returns root
+                    }
+
+                    it("대상 계정의 role이 변경되어야 한다") {
+                        modifyAccountRoleService.execute(2L, ModifyAccountRoleReqDto(AccountRole.USER))
+
+                        target.role shouldBe AccountRole.USER
+                    }
+                }
+
                 context("대상 계정이 ROOT일 때") {
                     val target = account(2L, AccountRole.ROOT)
                     val admin = account(1L, AccountRole.ADMIN)

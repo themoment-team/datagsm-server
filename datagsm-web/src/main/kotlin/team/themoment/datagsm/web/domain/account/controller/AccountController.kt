@@ -101,12 +101,21 @@ class AccountController(
         @Parameter(description = "계정 ID") @PathVariable accountId: Long,
     ): AccountResDto = queryAccountDetailService.execute(accountId)
 
-    @Operation(summary = "계정 권한 변경", description = "특정 계정의 역할을 변경합니다. 본인 및 최고 관리자 계정은 변경할 수 없으며 ROOT 권한을 부여할 수 없습니다. (ADMIN, ROOT 권한 필요)")
+    @Operation(
+        summary = "계정 권한 변경",
+        description =
+            "특정 계정의 역할을 변경합니다. 본인 및 최고 관리자 계정은 변경할 수 없으며 ROOT 권한을 부여할 수 없습니다. " +
+                "ADMIN 계정은 ROOT만 변경할 수 있습니다. (ADMIN, ROOT 권한 필요)",
+    )
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "204", description = "권한 변경 성공", content = [Content()]),
             ApiResponse(responseCode = "400", description = "잘못된 요청 (검증 실패)", content = [Content()]),
-            ApiResponse(responseCode = "403", description = "관리자 권한 없음 / 본인 또는 최고 관리자 계정 변경 불가 / ROOT 권한 부여 불가", content = [Content()]),
+            ApiResponse(
+                responseCode = "403",
+                description = "관리자 권한 없음 / 본인 또는 최고 관리자 계정 변경 불가 / ADMIN이 다른 ADMIN 계정 변경 불가 / ROOT 권한 부여 불가",
+                content = [Content()],
+            ),
             ApiResponse(responseCode = "404", description = "계정을 찾을 수 없음", content = [Content()]),
             ApiResponse(responseCode = "401", description = "인증 실패", content = [Content()]),
         ],
