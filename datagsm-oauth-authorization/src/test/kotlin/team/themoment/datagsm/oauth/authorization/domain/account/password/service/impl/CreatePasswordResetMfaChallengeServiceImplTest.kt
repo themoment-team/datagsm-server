@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.springframework.data.redis.core.RedisTemplate
 import org.springframework.http.HttpStatus
 import team.themoment.datagsm.common.domain.account.dto.request.VerifyPasswordResetCodeReqDto
 import team.themoment.datagsm.common.domain.account.entity.AccountJpaEntity
@@ -19,6 +20,7 @@ import team.themoment.datagsm.common.global.security.util.OpaqueTokenHashUtil
 import team.themoment.datagsm.oauth.authorization.domain.account.service.impl.CreatePasswordResetMfaChallengeServiceImpl
 import team.themoment.datagsm.oauth.authorization.domain.mfa.component.MfaAuthenticator
 import team.themoment.sdk.exception.ExpectedException
+import java.time.Duration
 import java.util.Optional
 
 class CreatePasswordResetMfaChallengeServiceImplTest :
@@ -29,11 +31,13 @@ class CreatePasswordResetMfaChallengeServiceImplTest :
 
         lateinit var passwordResetCodeRedisRepository: PasswordResetCodeRedisRepository
         lateinit var mfaAuthenticator: MfaAuthenticator
+        lateinit var redisTemplate: RedisTemplate<String, String>
 
         beforeEach {
             passwordResetCodeRedisRepository = mockk()
             mfaAuthenticator = mockk()
-            every { passwordResetCodeRedisRepository.save(any()) } answers { firstArg() }
+            redisTemplate = mockk()
+            every { redisTemplate.expire(any(), any<Duration>()) } returns true
         }
 
         fun execute(
@@ -43,15 +47,19 @@ class CreatePasswordResetMfaChallengeServiceImplTest :
             val accountJpaRepository = mockk<AccountJpaRepository>()
             every { passwordResetCodeRedisRepository.findById(email) } returns Optional.ofNullable(resetCode)
             every { accountJpaRepository.findByEmail(email) } returns Optional.of(account)
-            return CreatePasswordResetMfaChallengeServiceImpl(passwordResetCodeRedisRepository, accountJpaRepository, mfaAuthenticator)
-                .execute(VerifyPasswordResetCodeReqDto(email, requestCode))
+            return CreatePasswordResetMfaChallengeServiceImpl(
+                passwordResetCodeRedisRepository,
+                accountJpaRepository,
+                mfaAuthenticator,
+                redisTemplate,
+            ).execute(VerifyPasswordResetCodeReqDto(email, requestCode))
         }
 
         describe("CreatePasswordResetMfaChallengeService 클래스의") {
             describe("execute 메서드는") {
                 val verifiedCode = PasswordResetCodeRedisEntity(email, code, verified = true, ttl = 10)
 
-                it("재설정 용도로 이 코드에 묶인 챌린지를 발급하고 코드의 유효 시간을 다시 채워야 한다") {
+                it("재설정 용도로 이 코드에 묶인 챌린지를 발급하고 코드를 다시 저장하지 않고 유효 시간만 늘려야 한다") {
                     // Given
                     val challenge = MfaChallengeResDto("challenge-1", MfaMethod.PASSKEY, emptyMap())
                     every {
@@ -63,13 +71,14 @@ class CreatePasswordResetMfaChallengeServiceImplTest :
 
                     // Then
                     result shouldBe challenge
-                    verify(exactly = 1) { passwordResetCodeRedisRepository.save(verifiedCode.copy(ttl = 300)) }
+                    verify(exactly = 1) { redisTemplate.expire("passwordResetCode:$email", Duration.ofMinutes(5)) }
+                    verify(exactly = 0) { passwordResetCodeRedisRepository.save(any()) }
                 }
 
                 it("등록된 패스키가 없으면 409 예외를 던져야 한다") {
                     every { mfaAuthenticator.requestPasskey(any(), any(), any()) } returns null
                     shouldThrow<ExpectedException> { execute(verifiedCode) }.statusCode shouldBe HttpStatus.CONFLICT
-                    verify(exactly = 0) { passwordResetCodeRedisRepository.save(any()) }
+                    verify(exactly = 0) { redisTemplate.expire(any(), any<Duration>()) }
                 }
 
                 it("검증을 마치지 않은 코드이면 패스키 등록 여부를 알려 주지 않아야 한다") {
