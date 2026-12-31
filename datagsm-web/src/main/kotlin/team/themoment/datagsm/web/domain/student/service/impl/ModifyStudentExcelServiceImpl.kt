@@ -35,7 +35,7 @@ class ModifyStudentExcelServiceImpl(
     private val clubJpaRepository: ClubJpaRepository,
     private val applicationEventPublisher: ApplicationEventPublisher,
 ) : ModifyStudentExcelService {
-    private val dataFormatter = DataFormatter()
+    private val dataFormatter = DataFormatter().apply { setUseCachedValuesForFormulaCells(true) }
 
     @Transactional
     override fun execute(file: MultipartFile): CommonApiResponse<Nothing> {

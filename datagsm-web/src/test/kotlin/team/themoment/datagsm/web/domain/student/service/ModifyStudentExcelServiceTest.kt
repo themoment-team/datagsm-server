@@ -352,6 +352,55 @@ class ModifyStudentExcelServiceTest :
                     }
                 }
 
+                context("이름과 이메일이 수식일 때") {
+                    it("수식 문자열이 아니라 계산된 값으로 수정해야 한다") {
+                        // Given
+                        val excelBytes =
+                            XSSFWorkbook(createValidExcelFile().inputStream()).use { workbook ->
+                                val row = workbook.getSheet("1학년").getRow(1)
+                                row.getCell(NAME_COL_IDX).cellFormula = "CONCATENATE(\"홍\",\"길동\")"
+                                row.getCell(EMAIL_COL_IDX).cellFormula = "CONCATENATE(\"s\",B2,\"@gsm.hs.kr\")"
+                                workbook.creationHelper.createFormulaEvaluator().evaluateAll()
+                                ByteArrayOutputStream().also { workbook.write(it) }.toByteArray()
+                            }
+                        val student =
+                            StudentJpaEntity().apply {
+                                id = 1L
+                                name = "기존이름"
+                                studentNumber = StudentNumber(1, 1, 1)
+                                email = "s1101@gsm.hs.kr"
+                                major = Major.SW_DEVELOPMENT
+                                role = StudentRole.GENERAL_STUDENT
+                                sex = Sex.MAN
+                            }
+                        val majorClub =
+                            ClubJpaEntity().apply {
+                                id = 1L
+                                name = "SW개발동아리"
+                                type = ClubType.MAJOR_CLUB
+                            }
+                        val autonomousClub =
+                            ClubJpaEntity().apply {
+                                id = 3L
+                                name = "창체동아리B"
+                                type = ClubType.AUTONOMOUS_CLUB
+                            }
+                        every { mockStudentRepository.findAllStudents() } returns listOf(student)
+                        every { mockClubRepository.findAllByNameInAndType(any(), ClubType.MAJOR_CLUB) } returns listOf(majorClub)
+                        every { mockClubRepository.findAllByNameInAndType(any(), ClubType.AUTONOMOUS_CLUB) } returns
+                            listOf(autonomousClub)
+                        every { mockStudentRepository.bulkUpdateStudentFields(any<List<StudentBulkUpdateDto>>()) } just Runs
+                        every { mockStudentRepository.bulkUpdateEmails(any()) } just Runs
+
+                        // When
+                        modifyStudentExcelService.execute(MockMultipartFile("file", "students.xlsx", null, excelBytes))
+
+                        // Then
+                        verify { mockStudentRepository.bulkUpdateStudentFields(match { it.single().name == "홍길동" }) }
+                        verify { mockStudentRepository.bulkUpdateEmails(mapOf(1L to "s1101@gsm.hs.kr")) }
+                    }
+                }
+
                 context("이름이나 이메일의 글자 수를 확인할 때") {
                     fun createFile(
                         nameLength: Int,
