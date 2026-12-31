@@ -29,6 +29,7 @@ import team.themoment.datagsm.web.domain.student.service.AcceptStudentEditReques
 import team.themoment.datagsm.web.domain.student.service.ApplyStudentEditRequestService
 import team.themoment.datagsm.web.domain.student.service.QueryStudentEditRequestService
 import team.themoment.datagsm.web.domain.student.service.RejectStudentEditRequestService
+import team.themoment.sdk.response.CommonApiResponse
 import tools.jackson.databind.JsonNode
 import java.beans.PropertyEditorSupport
 import io.swagger.v3.oas.annotations.parameters.RequestBody as ApiRequestBody
@@ -129,7 +130,7 @@ class StudentEditRequestController(
     @Operation(summary = "학생 정보 변경 신청 거절")
     @ApiResponses(
         value = [
-            ApiResponse(responseCode = "204", description = "거절 성공", content = [Content()]),
+            ApiResponse(responseCode = "200", description = "거절 성공"),
             ApiResponse(responseCode = "400", description = "거절 사유가 없거나 공백만 있거나 500자를 초과함", content = [Content()]),
             ApiResponse(responseCode = "401", description = "로그인 인증 정보가 없거나 유효하지 않음", content = [Content()]),
             ApiResponse(responseCode = "403", description = "ADMIN, ROOT 권한이 없음", content = [Content()]),
@@ -141,5 +142,8 @@ class StudentEditRequestController(
     fun reject(
         @PathVariable requestId: Long,
         @Valid @RequestBody reqDto: RejectStudentEditReqDto,
-    ) = rejectService.execute(requestId, reqDto)
+    ): CommonApiResponse<Nothing> {
+        rejectService.execute(requestId, reqDto)
+        return CommonApiResponse.success("학생 정보 변경 신청을 거절했습니다.")
+    }
 }
