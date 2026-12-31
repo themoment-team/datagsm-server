@@ -24,6 +24,8 @@ class StudentEditRequestQueryTest :
                 context("상태를 생략하거나 유효한 상태를 전달하면") {
                     listOf(
                         null to StudentEditStatus.PENDING,
+                        "" to StudentEditStatus.PENDING,
+                        "  " to StudentEditStatus.PENDING,
                         "ALL" to null,
                         "ACCEPTED" to StudentEditStatus.ACCEPTED,
                     ).forEach { (input, expected) ->

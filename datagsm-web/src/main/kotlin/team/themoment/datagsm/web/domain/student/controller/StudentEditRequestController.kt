@@ -49,7 +49,7 @@ class StudentEditRequestController(
             StudentEditStatus::class.java,
             object : PropertyEditorSupport() {
                 override fun setAsText(text: String) {
-                    value = if (text == "ALL") null else StudentEditStatus.valueOf(text)
+                    value = if (text.isBlank() || text == "ALL") null else StudentEditStatus.valueOf(text)
                 }
             },
         )
@@ -92,8 +92,8 @@ class StudentEditRequestController(
         @Valid @ModelAttribute queryReq: QueryStudentEditRequestReqDto,
         @RequestParam(name = "requestStatus", required = false) rawStatus: String?,
     ): StudentEditRequestListResDto {
-        // ALL은 null로 변환되므로 파라미터가 생략된 경우에만 대기 상태를 기본값으로 적용한다.
-        val criteria = if (rawStatus == null) queryReq.copy(requestStatus = StudentEditStatus.PENDING) else queryReq
+        // ALL은 null로 변환되므로 생략하거나 비워 둔 경우에만 대기 상태를 기본값으로 적용한다.
+        val criteria = if (rawStatus.isNullOrBlank()) queryReq.copy(requestStatus = StudentEditStatus.PENDING) else queryReq
         return queryService.execute(criteria)
     }
 
