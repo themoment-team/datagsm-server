@@ -7,6 +7,7 @@ import com.google.devtools.ksp.symbol.ClassKind
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSType
+import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Variance
 import com.squareup.kotlinpoet.AnnotationSpec
@@ -20,6 +21,7 @@ import com.squareup.kotlinpoet.PropertySpec
 import com.squareup.kotlinpoet.STAR
 import com.squareup.kotlinpoet.TypeName
 import com.squareup.kotlinpoet.TypeSpec
+import com.squareup.kotlinpoet.TypeVariableName
 import java.io.File
 
 class SdkExportProcessor(
@@ -203,6 +205,7 @@ class SdkExportProcessor(
         val typeSpec =
             TypeSpec
                 .classBuilder(info.className)
+                .addTypeVariables(info.typeParameters.map { TypeVariableName(it) })
                 .addModifiers(KModifier.DATA)
                 .addAnnotation(serializableAnnotation())
                 .primaryConstructor(constructorBuilder.build())
@@ -234,6 +237,9 @@ class SdkExportProcessor(
 
     private fun mapType(type: KSType): TypeName {
         val declaration = type.declaration
+        if (declaration is KSTypeParameter) {
+            return TypeVariableName(declaration.name.asString()).copy(nullable = type.isMarkedNullable)
+        }
         val qualifiedName = declaration.qualifiedName?.asString() ?: ""
 
         if (qualifiedName in ARRAY_LIKE_COLLECTIONS) {
@@ -263,7 +269,8 @@ class SdkExportProcessor(
                 val mappedArgs =
                     type.arguments.map { arg ->
                         when (arg.variance) {
-                            Variance.STAR -> STAR
+                            // 직렬화 시 구체적인 타입을 알 수 없는 값은 JSON 형태로 보존한다.
+                            Variance.STAR -> ClassName("kotlinx.serialization.json", "JsonElement")
                             else -> arg.type?.resolve()?.let { mapType(it) } ?: STAR
                         }
                     }
@@ -325,7 +332,16 @@ class SdkExportProcessor(
             "kotlin.Any" -> "any"
             in TS_NUMBER_TYPES -> "number"
             in TS_STRING_TYPES -> "string"
-            else -> declaration.simpleName.asString().also { refs.add(it) }
+            else -> {
+                val name = declaration.simpleName.asString()
+                refs.add(name)
+                if (type.arguments.isEmpty()) return name
+                val args =
+                    type.arguments.joinToString(", ") { arg ->
+                        arg.type?.resolve()?.let { mapTsElementType(it, refs) } ?: "unknown"
+                    }
+                "$name<$args>"
+            }
         }
     }
 
