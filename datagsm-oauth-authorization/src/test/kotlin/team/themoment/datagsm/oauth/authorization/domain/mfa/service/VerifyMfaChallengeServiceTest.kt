@@ -15,6 +15,7 @@ import team.themoment.datagsm.common.domain.mfa.entity.MfaChallengeRedisEntity
 import team.themoment.datagsm.common.domain.mfa.entity.constant.MfaChallengePurpose
 import team.themoment.datagsm.common.domain.mfa.entity.constant.MfaMethod
 import team.themoment.datagsm.common.domain.mfa.repository.MfaProofRedisRepository
+import team.themoment.datagsm.common.domain.mfa.repository.PasskeyJpaRepository
 import team.themoment.datagsm.oauth.authorization.domain.mfa.component.MfaChallengeManager
 import team.themoment.datagsm.oauth.authorization.domain.mfa.component.PasskeyAuthenticator
 import team.themoment.datagsm.oauth.authorization.domain.mfa.service.impl.VerifyMfaChallengeServiceImpl
@@ -35,6 +36,7 @@ class VerifyMfaChallengeServiceTest :
             }
         val credential = mapOf<String, Any?>("id" to "credential")
 
+        lateinit var passkeyJpaRepository: PasskeyJpaRepository
         lateinit var passkeyAuthenticator: PasskeyAuthenticator
         lateinit var mfaChallengeManager: MfaChallengeManager
         lateinit var mfaProofRedisRepository: MfaProofRedisRepository
@@ -48,6 +50,8 @@ class VerifyMfaChallengeServiceTest :
         }
 
         beforeEach {
+            passkeyJpaRepository = mockk()
+            every { passkeyJpaRepository.existsByAccountId(1L) } returns false
             passkeyAuthenticator = mockk()
             mfaChallengeManager = mockk()
             mfaProofRedisRepository = mockk(relaxed = true)
@@ -57,6 +61,7 @@ class VerifyMfaChallengeServiceTest :
             verifyMfaChallengeService =
                 VerifyMfaChallengeServiceImpl(
                     accountJpaRepository,
+                    passkeyJpaRepository,
                     passkeyAuthenticator,
                     mfaChallengeManager,
                     mfaProofRedisRepository,
@@ -110,6 +115,20 @@ class VerifyMfaChallengeServiceTest :
                             verify(exactly = 0) { mfaProofRedisRepository.save(any(), any()) }
                             verify(exactly = 0) { passwordResetRateLimitService.refund(any(), any()) }
                         }
+                    }
+                }
+
+                context("이메일 코드를 받은 뒤 패스키를 등록했을 때") {
+                    it("코드가 맞아도 404 예외를 던지고 증표를 저장하지 않아야 한다") {
+                        // Given
+                        stubChallenge(MfaMethod.EMAIL)
+                        every { passkeyJpaRepository.existsByAccountId(1L) } returns true
+
+                        // When & Then
+                        shouldThrow<ExpectedException> {
+                            verifyMfaChallengeService.execute(principal, VerifyMfaChallengeReqDto("challenge-1", code = "12345678"))
+                        }.statusCode shouldBe HttpStatus.NOT_FOUND
+                        verify(exactly = 0) { mfaProofRedisRepository.save(any(), any()) }
                     }
                 }
 
