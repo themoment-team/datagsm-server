@@ -1,5 +1,6 @@
 package team.themoment.datagsm.oauth.authorization.domain.mfa.component
 
+import org.springframework.http.HttpStatus
 import org.springframework.security.web.webauthn.api.AuthenticatorTransport
 import org.springframework.security.web.webauthn.api.Bytes
 import org.springframework.security.web.webauthn.api.CredentialRecord
@@ -9,6 +10,7 @@ import org.springframework.security.web.webauthn.management.UserCredentialReposi
 import org.springframework.stereotype.Component
 import team.themoment.datagsm.common.domain.mfa.entity.PasskeyJpaEntity
 import team.themoment.datagsm.common.domain.mfa.repository.PasskeyJpaRepository
+import team.themoment.sdk.exception.ExpectedException
 import java.time.LocalDateTime
 
 @Component
@@ -23,11 +25,12 @@ class PasskeyCredentialRepository(
 
     // Spring Security는 등록할 때 새 기록을, 인증에 성공할 때 갱신된 기록을 이 메서드로 넘긴다.
     override fun save(credentialRecord: CredentialRecord) {
-        val passkey =
-            passkeyJpaRepository
-                .findByCredentialId(credentialRecord.credentialId.bytes)
-                .map { it.apply { lastUsedAt = LocalDateTime.now() } }
-                .orElseGet { toEntity(credentialRecord) }
+        val saved = passkeyJpaRepository.findByCredentialId(credentialRecord.credentialId.bytes).orElse(null)
+        // 라이브러리는 마지막 횟수가 아니라 등록 당시 횟수와 비교해 복제된 기기를 놓친다. 횟수를 세지 않는 동기화 패스키는 항상 0이다.
+        if (saved != null && saved.signatureCount != 0L && credentialRecord.signatureCount <= saved.signatureCount) {
+            throw ExpectedException("패스키 인증에 실패했습니다.", HttpStatus.BAD_REQUEST)
+        }
+        val passkey = saved?.apply { lastUsedAt = LocalDateTime.now() } ?: toEntity(credentialRecord)
         passkey.signatureCount = credentialRecord.signatureCount
         passkey.uvInitialized = credentialRecord.isUvInitialized
         passkey.backupState = credentialRecord.isBackupState

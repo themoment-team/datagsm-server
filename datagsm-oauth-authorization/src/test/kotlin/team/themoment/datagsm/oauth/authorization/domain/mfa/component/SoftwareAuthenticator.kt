@@ -16,6 +16,7 @@ import java.util.Base64
 class SoftwareAuthenticator(
     private val rpId: String,
     private val origin: String,
+    private val countsSignatures: Boolean = true,
 ) {
     private val credentialId = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
     private val keyPair =
@@ -84,7 +85,7 @@ class SoftwareAuthenticator(
             .allocate(37)
             .put(sha256(rpId.toByteArray()))
             .put((flags or USER_PRESENT_FLAG or if (userVerified) USER_VERIFIED_FLAG else 0).toByte())
-            .putInt(++signCount)
+            .putInt(if (countsSignatures) ++signCount else 0)
             .array()
 
     // COSE EC2 키: {1: 2, 3: -7, -1: 1, -2: x, -3: y}

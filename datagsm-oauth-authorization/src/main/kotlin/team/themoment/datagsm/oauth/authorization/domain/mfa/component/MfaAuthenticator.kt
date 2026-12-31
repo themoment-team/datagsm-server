@@ -65,10 +65,7 @@ class MfaAuthenticator(
         val challenge = mfaChallengeManager.get(challengeId, purpose, account.email, boundTokenHash)
 
         when (challenge.method) {
-            MfaMethod.EMAIL ->
-                if (code != challenge.secret) {
-                    throw ExpectedException("인증 코드가 일치하지 않습니다.", HttpStatus.BAD_REQUEST)
-                }
+            MfaMethod.EMAIL -> verifyEmailCode(account, challenge.secret, code)
             MfaMethod.PASSKEY ->
                 passkeyAuthenticator.authenticate(
                     account,
@@ -80,5 +77,19 @@ class MfaAuthenticator(
         mfaChallengeManager.consume(challenge)
         // 성공한 시도까지 세면 정상 사용자가 인증을 반복하다 막힌다.
         passwordResetRateLimitService.refund(account.email, PasswordResetRateLimitType.MFA_VERIFY)
+    }
+
+    private fun verifyEmailCode(
+        account: AccountJpaEntity,
+        secret: String,
+        code: String?,
+    ) {
+        // 코드를 받은 뒤 패스키를 등록했다면 그때부터는 패스키로만 인증해야 한다.
+        if (passkeyJpaRepository.existsByAccountId(requireNotNull(account.id))) {
+            throw ExpectedException("만료되었거나 유효하지 않은 인증 요청입니다.", HttpStatus.NOT_FOUND)
+        }
+        if (code != secret) {
+            throw ExpectedException("인증 코드가 일치하지 않습니다.", HttpStatus.BAD_REQUEST)
+        }
     }
 }

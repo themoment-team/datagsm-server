@@ -179,7 +179,7 @@ class PasskeyAuthenticator(
         } catch (e: DataAccessException) {
             throw e
         } catch (e: RuntimeException) {
-            logger().warn("Rejected passkey credential with message {}", e.message)
+            logger().warn("Rejected passkey credential with message {}", e.message, e)
             throw ExpectedException(message, HttpStatus.BAD_REQUEST)
         }
 

@@ -173,6 +173,39 @@ class PasskeyAuthenticatorTest :
                     }
                 }
 
+                context("서명 횟수를 세지 않는 동기화 패스키일 때") {
+                    it("여러 번 인증해도 통과시켜야 한다") {
+                        // Given
+                        val syncedDevice = SoftwareAuthenticator(rpId, origin, countsSignatures = false)
+                        register(owner, syncedDevice)
+
+                        // When
+                        repeat(2) {
+                            val challenge = passkeyAuthenticator.generateChallenge()
+                            passkeyAuthenticator.authenticate(owner, challenge, syncedDevice.get(challenge))
+                        }
+
+                        // Then
+                        passkeys.single().signatureCount shouldBe 0
+                    }
+                }
+
+                context("서명 횟수가 저장된 값보다 작을 때") {
+                    it("복제된 기기로 보고 400 예외를 던지며 저장된 횟수를 유지해야 한다") {
+                        // Given
+                        register(owner, device)
+                        passkeys.single().signatureCount = 50
+                        val challenge = passkeyAuthenticator.generateChallenge()
+
+                        // When & Then
+                        shouldThrow<ExpectedException> {
+                            passkeyAuthenticator.authenticate(owner, challenge, device.get(challenge))
+                        }.statusCode shouldBe HttpStatus.BAD_REQUEST
+                        passkeys.single().signatureCount shouldBe 50
+                        passkeys.single().lastUsedAt shouldBe null
+                    }
+                }
+
                 context("지문이나 PIN 확인 없이 서명했을 때") {
                     it("400 예외를 던져야 한다") {
                         // Given
