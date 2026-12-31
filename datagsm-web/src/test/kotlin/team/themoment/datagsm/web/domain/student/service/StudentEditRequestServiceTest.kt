@@ -113,6 +113,22 @@ class StudentEditRequestServiceTest :
                     }
                 }
 
+                context("현재 값과 같은 항목을 함께 신청하면") {
+                    it("실제로 변경하는 항목만 저장한다") {
+                        every { clubs.findAllById(listOf(12L)) } returns listOf(club(12L, ClubType.MAJOR_CLUB))
+                        val body =
+                            mapper.readTree(
+                                """{"fields":["DORMITORY_ROOM_NUMBER","MAJOR_CLUB"],"dormitoryRoomNumber":301,"majorClubId":12}""",
+                            )
+
+                        applyService.execute(body)
+
+                        saved.single().requestedRoomNumber shouldBe null
+                        saved.single().originalRoomNumber shouldBe null
+                        saved.single().requestedMajorClubId shouldBe 12L
+                    }
+                }
+
                 context("신청할 수 없는 경우") {
                     it("현재 배정과 같은 값이나 유형이 다른 동아리를 거부한다") {
                         every { clubs.findAllById(listOf(9L)) } returns listOf(club(9L, ClubType.AUTONOMOUS_CLUB))

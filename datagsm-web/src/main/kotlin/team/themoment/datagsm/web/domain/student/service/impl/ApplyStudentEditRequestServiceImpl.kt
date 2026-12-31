@@ -26,35 +26,39 @@ class ApplyStudentEditRequestServiceImpl(
         val applicant = currentUserProvider.getCurrentStudent()
         validateStudent(applicant)
         val currentRoom = applicant.dormitoryRoomNumber?.dormitoryRoomNumber
-        val changed =
-            reqDto.fields.any { field ->
+        val changedFields =
+            reqDto.fields.filter { field ->
                 when (field) {
                     StudentEditField.DORMITORY_ROOM_NUMBER -> reqDto.dormitoryRoomNumber != currentRoom
                     StudentEditField.MAJOR_CLUB -> reqDto.majorClubId != applicant.majorClub?.id
                     StudentEditField.AUTONOMOUS_CLUB -> reqDto.autonomousClubId != applicant.autonomousClub?.id
                 }
             }
-        if (!changed) {
+        if (changedFields.isEmpty()) {
             throw ExpectedException("변경할 내용이 없습니다.", HttpStatus.BAD_REQUEST)
         }
 
-        val clubs = clubRepository.findClubs(reqDto.majorClubId, reqDto.autonomousClubId)
+        val majorClubId = reqDto.majorClubId.takeIf { StudentEditField.MAJOR_CLUB in changedFields }
+        val autonomousClubId = reqDto.autonomousClubId.takeIf { StudentEditField.AUTONOMOUS_CLUB in changedFields }
+        val clubs = clubRepository.findClubs(majorClubId, autonomousClubId)
         if (clubs.unavailable()) {
             throw ExpectedException("신청할 수 없는 동아리입니다.", HttpStatus.BAD_REQUEST)
         }
         val request =
             StudentEditRequestJpaEntity().apply {
                 student = applicant
-                requestedRoomNumber = reqDto.dormitoryRoomNumber
-                if (requestedRoomNumber != null) originalRoomNumber = currentRoom
-                if (StudentEditField.MAJOR_CLUB in reqDto.fields) {
+                if (StudentEditField.DORMITORY_ROOM_NUMBER in changedFields) {
+                    originalRoomNumber = currentRoom
+                    requestedRoomNumber = reqDto.dormitoryRoomNumber
+                }
+                if (StudentEditField.MAJOR_CLUB in changedFields) {
                     changeMajorClub = true
                     originalMajorClubId = applicant.majorClub?.id
                     originalMajorClubName = applicant.majorClub?.name
                     requestedMajorClubId = reqDto.majorClubId
                     requestedMajorClubName = clubs.major?.name
                 }
-                if (StudentEditField.AUTONOMOUS_CLUB in reqDto.fields) {
+                if (StudentEditField.AUTONOMOUS_CLUB in changedFields) {
                     changeAutonomousClub = true
                     originalAutonomousClubId = applicant.autonomousClub?.id
                     originalAutonomousClubName = applicant.autonomousClub?.name
