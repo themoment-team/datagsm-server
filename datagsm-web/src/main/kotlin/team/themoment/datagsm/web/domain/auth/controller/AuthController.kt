@@ -164,7 +164,7 @@ class AuthController(
     @GetMapping("/api-keys/my")
     fun getApiKey(): ApiKeyResDto = queryCurrentAccountApiKeyService.execute()
 
-    @Operation(summary = "API 키 검색", description = "필터 조건에 맞는 API 키를 검색합니다. API 키는 마스킹되어 반환됩니다. (ADMIN, ROOT 권한 필요)")
+    @Operation(summary = "API 키 검색", description = "필터 조건에 맞는 API 키를 검색합니다. API 키는 마스킹되어 반환되며, 발급한 계정의 ID와 이메일이 포함됩니다. (ADMIN, ROOT 권한 필요)")
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "검색 성공"),
