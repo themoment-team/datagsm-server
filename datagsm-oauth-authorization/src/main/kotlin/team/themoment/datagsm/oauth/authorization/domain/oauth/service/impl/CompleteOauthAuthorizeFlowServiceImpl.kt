@@ -128,7 +128,8 @@ class CompleteOauthAuthorizeFlowServiceImpl(
             ),
         )
         // 로그인 화면에 오래 머문 사용자가 추가 인증 도중에 만료되지 않게 한다.
-        oauthAuthorizeStateRedisRepository.save(stateEntity.copy(ttl = ttl))
+        // 신뢰 표시는 지운다. 남겨 두면 자기 계정으로 연장을 반복해, 남의 신뢰 기기에서 만든 state를 계속 살려 둘 수 있다.
+        oauthAuthorizeStateRedisRepository.save(stateEntity.copy(trustedDeviceHash = null, ttl = ttl))
 
         return UriComponentsBuilder
             .fromUriString(oauthEnvironment.frontendUrl)

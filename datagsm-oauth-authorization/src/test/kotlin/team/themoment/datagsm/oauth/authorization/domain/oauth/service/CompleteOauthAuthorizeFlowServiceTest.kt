@@ -935,6 +935,19 @@ class CompleteOauthAuthorizeFlowServiceTest :
                         verify(exactly = 0) { mockOauthAuthorizeStateRedisRepository.deleteById(any()) }
                     }
 
+                    it("다른 계정이 신뢰한 기기의 인가 상태를 연장할 때는 신뢰 표시를 지워야 한다") {
+                        // Given
+                        stubState("others")
+
+                        // When
+                        completeOauthAuthorizeFlowService.execute(reqDto)
+
+                        // Then
+                        verify(exactly = 1) {
+                            mockOauthAuthorizeStateRedisRepository.save(match { it.token == testToken && it.trustedDeviceHash == null })
+                        }
+                    }
+
                     it("본인이 신뢰한 기기이면 추가 인증 없이 로그인을 마쳐야 한다") {
                         stubState("mine")
 
