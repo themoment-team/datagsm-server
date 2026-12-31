@@ -46,6 +46,7 @@ class PasswordResetRateLimitServiceImpl(
             -> passwordResetRateLimitEnvironment.mfaSend
             PasswordResetRateLimitType.MFA_VERIFY,
             PasswordResetRateLimitType.MFA_LOGIN_VERIFY,
+            PasswordResetRateLimitType.MFA_PASSWORD_RESET_VERIFY,
             -> passwordResetRateLimitEnvironment.mfaVerify
         }
 

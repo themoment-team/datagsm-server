@@ -71,7 +71,11 @@ class MfaAuthenticator(
         credential: Map<String, Any?>?,
     ) {
         val verifyLimit =
-            if (purpose == MfaChallengePurpose.LOGIN) PasswordResetRateLimitType.MFA_LOGIN_VERIFY else PasswordResetRateLimitType.MFA_VERIFY
+            when (purpose) {
+                MfaChallengePurpose.LOGIN -> PasswordResetRateLimitType.MFA_LOGIN_VERIFY
+                MfaChallengePurpose.PASSWORD_RESET -> PasswordResetRateLimitType.MFA_PASSWORD_RESET_VERIFY
+                else -> PasswordResetRateLimitType.MFA_VERIFY
+            }
         if (!passwordResetRateLimitService.tryConsume(account.email, verifyLimit).consumed) {
             throw ExpectedException("추가 인증 시도 횟수를 초과했습니다. 잠시 후 다시 시도해주세요.", HttpStatus.TOO_MANY_REQUESTS)
         }

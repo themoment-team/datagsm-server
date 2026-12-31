@@ -65,6 +65,7 @@ class MfaAuthenticatorTest :
                 listOf(
                     MfaChallengePurpose.STEP_UP to PasswordResetRateLimitType.MFA_VERIFY,
                     MfaChallengePurpose.LOGIN to PasswordResetRateLimitType.MFA_LOGIN_VERIFY,
+                    MfaChallengePurpose.PASSWORD_RESET to PasswordResetRateLimitType.MFA_PASSWORD_RESET_VERIFY,
                 ).forEach { (purpose, limit) ->
                     it("$purpose 용도의 시도 횟수를 $limit 한도에서만 차감하고 되돌려야 한다") {
                         // Given
