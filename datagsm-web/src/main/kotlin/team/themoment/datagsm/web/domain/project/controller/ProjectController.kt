@@ -27,6 +27,7 @@ import team.themoment.datagsm.web.domain.project.service.EndProjectService
 import team.themoment.datagsm.web.domain.project.service.ModifyProjectService
 import team.themoment.datagsm.web.domain.project.service.QueryProjectService
 import team.themoment.datagsm.web.domain.project.service.ReactivateProjectService
+import team.themoment.datagsm.web.global.security.mfa.RequireMfa
 
 @Tag(name = "Project", description = "프로젝트 관련 API")
 @RestController
@@ -95,6 +96,7 @@ class ProjectController(
             ApiResponse(responseCode = "409", description = "이미 존재하는 프로젝트 이름", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PutMapping("/{projectId}")
     fun updateProject(
         @Parameter(description = "프로젝트 ID") @PathVariable projectId: Long,
@@ -150,6 +152,7 @@ class ProjectController(
             ApiResponse(responseCode = "409", description = "대기 중인 삭제 신청이 있음", content = [Content()]),
         ],
     )
+    @RequireMfa
     @DeleteMapping("/{projectId}")
     fun deleteProject(
         @Parameter(description = "프로젝트 ID") @PathVariable projectId: Long,

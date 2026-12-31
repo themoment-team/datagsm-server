@@ -22,6 +22,7 @@ import team.themoment.datagsm.common.domain.project.dto.response.ProjectResDto
 import team.themoment.datagsm.web.domain.project.service.AcceptProjectRequestService
 import team.themoment.datagsm.web.domain.project.service.QueryProjectEditRequestService
 import team.themoment.datagsm.web.domain.project.service.RejectProjectRequestService
+import team.themoment.datagsm.web.global.security.mfa.RequireMfa
 
 @Tag(name = "Project Request", description = "프로젝트 신청 심사 관련 어드민 API")
 @RestController
@@ -78,6 +79,7 @@ class ProjectEditRequestController(
             ApiResponse(responseCode = "409", description = "이미 처리된 신청이거나 중복된 프로젝트 이름", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PostMapping("/{requestId}/accept")
     fun acceptProjectRequest(
         @Parameter(description = "신청 ID") @PathVariable requestId: Long,

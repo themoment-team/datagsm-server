@@ -42,6 +42,7 @@ import team.themoment.datagsm.web.domain.auth.service.QueryCurrentAccountApiKeyS
 import team.themoment.datagsm.web.domain.auth.service.QueryCurrentAccountApiKeyUsageService
 import team.themoment.datagsm.web.domain.auth.service.RotateCurrentAccountApiKeyService
 import team.themoment.datagsm.web.domain.auth.service.SearchApiKeyService
+import team.themoment.datagsm.web.global.security.mfa.RequireMfa
 import team.themoment.sdk.response.CommonApiResponse
 
 @Tag(name = "Auth", description = "인증 관련 API")
@@ -71,6 +72,7 @@ class AuthController(
             ApiResponse(responseCode = "401", description = "인증 실패", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PostMapping("/api-keys/my")
     fun createApiKey(
         @RequestBody @Valid reqDto: CreateApiKeyReqDto,
@@ -91,6 +93,7 @@ class AuthController(
             ApiResponse(responseCode = "401", description = "인증 실패", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PutMapping("/api-keys/my")
     fun modifyApiKey(
         @RequestBody @Valid reqDto: ModifyApiKeyReqDto,
@@ -105,6 +108,7 @@ class AuthController(
             ApiResponse(responseCode = "401", description = "인증 실패", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PostMapping("/api-keys/my/rotations")
     fun rotateApiKey(): ApiKeyResDto = rotateCurrentAccountApiKeyService.execute()
 
@@ -116,6 +120,7 @@ class AuthController(
             ApiResponse(responseCode = "401", description = "인증 실패", content = [Content()]),
         ],
     )
+    @RequireMfa
     @DeleteMapping("/api-keys/my")
     fun deleteApiKey(): CommonApiResponse<Nothing> {
         deleteCurrentAccountApiKeyService.execute()
@@ -131,6 +136,7 @@ class AuthController(
             ApiResponse(responseCode = "401", description = "인증 실패", content = [Content()]),
         ],
     )
+    @RequireMfa
     @DeleteMapping("/api-keys/{apiKeyId}")
     fun deleteApiKeyById(
         @Parameter(description = "삭제할 API 키 ID", required = true)
@@ -152,6 +158,7 @@ class AuthController(
             ApiResponse(responseCode = "401", description = "인증 실패", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PatchMapping("/api-keys/{apiKeyId}/expiration")
     fun extendApiKeyById(
         @Parameter(description = "연장할 API 키 ID", required = true)
@@ -175,6 +182,7 @@ class AuthController(
             ApiResponse(responseCode = "401", description = "인증 실패", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PatchMapping("/api-keys/{apiKeyId}/scopes")
     fun modifyApiKeyScopesById(
         @Parameter(description = "권한 범위를 수정할 API 키 ID", required = true)

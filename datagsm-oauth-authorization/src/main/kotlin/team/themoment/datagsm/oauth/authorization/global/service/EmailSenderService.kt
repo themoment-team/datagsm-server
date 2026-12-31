@@ -30,7 +30,7 @@ class EmailSenderService(
     fun sendEmail(
         to: String,
         template: EmailTemplate,
-        code: String,
+        code: String = "",
     ) {
         val message =
             SimpleMailMessage().apply {

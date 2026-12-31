@@ -51,6 +51,7 @@ import team.themoment.datagsm.oauth.authorization.domain.oauth.service.QueryStud
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.RevokeOauthTokenService
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.StartOauthAuthorizeFlowService
 import team.themoment.datagsm.oauth.authorization.global.util.Oauth2TokenRequestReader
+import team.themoment.datagsm.oauth.authorization.global.util.TrustedDeviceCookieFactory
 import team.themoment.sdk.response.CommonApiResponse
 
 @Tag(name = "OAuth", description = "OAuth 인증 관련 API")
@@ -96,7 +97,8 @@ class OauthController(
     fun authorizeGet(
         @ModelAttribute queryReq: OauthAuthorizeReqDto,
         @CookieValue(name = "\${spring.security.oauth.idp-session-cookie-name}", required = false) sessionId: String?,
-    ): ResponseEntity<Void> = startOauthAuthorizeFlowService.execute(queryReq, sessionId)
+        @CookieValue(name = TrustedDeviceCookieFactory.COOKIE_NAME, required = false) trustedDeviceToken: String?,
+    ): ResponseEntity<Void> = startOauthAuthorizeFlowService.execute(queryReq, sessionId, trustedDeviceToken)
 
     @GetMapping("/authorize/session")
     @Operation(
@@ -122,7 +124,9 @@ class OauthController(
                     ),
                     Header(
                         name = "Set-Cookie",
-                        description = "HttpOnly SSO 세션 쿠키 (Path=/, SameSite=Lax, Secure는 서버 설정에 따름)",
+                        description =
+                            "HttpOnly SSO 세션 쿠키 (Path=/, SameSite=Lax, Secure는 서버 설정에 따름). " +
+                                "기기 신뢰를 선택했다면 신뢰 기기 쿠키(Path=/v1/oauth, 30일)도 함께 설정",
                         schema = Schema(type = "string"),
                     ),
                 ],
@@ -146,14 +150,21 @@ class OauthController(
         description =
             "사용자 인증 후 인가 코드를 발급하고 동의를 기록합니다. Location은 외부 서비스가 아니라 " +
                 "{issuer}/v1/oauth/authorize/session?ticket=...&verifier=...이며, 브라우저가 이 주소로 최상위 이동해야 " +
-                "SSO 쿠키 설정 후 클라이언트 콜백으로 이동합니다. 학생 정보 수정 요청이 있으면 요청된 필드만 반영합니다.",
+                "SSO 쿠키 설정 후 클라이언트 콜백으로 이동합니다. 학생 정보 수정 요청이 있으면 요청된 필드만 반영합니다. " +
+                "추가 인증이 켜져 있고 신뢰하지 않는 기기이면 아무것도 발급·반영하지 않고, Location으로 프론트엔드 /oauth/mfa?token=을 반환합니다.",
     )
     @ApiResponses(
         value = [
             ApiResponse(
                 responseCode = "302",
-                description = "브라우저에서 열어야 할 IdP 세션 확립 주소 반환",
-                headers = [Header(name = "Location", description = "ticket과 verifier가 포함된 IdP 세션 확립 주소", schema = Schema(type = "string"))],
+                description = "브라우저에서 열어야 할 IdP 세션 확립 주소 또는 추가 인증 화면 주소 반환",
+                headers = [
+                    Header(
+                        name = "Location",
+                        description = "ticket과 verifier가 포함된 IdP 세션 확립 주소 또는 token이 포함된 추가 인증 화면 주소",
+                        schema = Schema(type = "string"),
+                    ),
+                ],
                 content = [Content()],
             ),
             ApiResponse(

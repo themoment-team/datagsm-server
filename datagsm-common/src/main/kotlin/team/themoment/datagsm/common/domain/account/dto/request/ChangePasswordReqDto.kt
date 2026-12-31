@@ -29,4 +29,11 @@ data class ChangePasswordReqDto(
         requiredMode = Schema.RequiredMode.REQUIRED,
     )
     val newPassword: String,
+    @param:Schema(description = "비밀번호 재설정용 패스키 인증을 요청하고 받은 식별자. 패스키가 등록된 계정은 필수입니다.")
+    val challengeId: String? = null,
+    @param:Schema(
+        description = "navigator.credentials.get() 결과의 JSON 표현. 패스키가 등록된 계정은 필수입니다.",
+        type = "object",
+    )
+    val credential: Map<String, Any?>? = null,
 )

@@ -7,5 +7,6 @@ interface StartOauthAuthorizeFlowService {
     fun execute(
         reqDto: OauthAuthorizeReqDto,
         sessionId: String?,
+        trustedDeviceToken: String? = null,
     ): ResponseEntity<Void>
 }

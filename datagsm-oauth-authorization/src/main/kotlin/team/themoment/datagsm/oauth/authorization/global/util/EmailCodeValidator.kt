@@ -33,7 +33,7 @@ object EmailCodeValidator {
     ): PasswordResetCodeRedisEntity {
         val passwordResetCode =
             passwordResetCodeRedisRepository
-                .findByIdOrNull(email)
+                .findByIdOrNull(email.lowercase())
                 ?: throw ExpectedException("해당 이메일에 인증 코드가 존재하지 않습니다.", HttpStatus.NOT_FOUND)
 
         if (passwordResetCode.code != code) {

@@ -45,6 +45,7 @@ import team.themoment.datagsm.web.domain.student.service.QueryParticipantCandida
 import team.themoment.datagsm.web.domain.student.service.QueryStudentService
 import team.themoment.datagsm.web.domain.student.service.RequestStudentDataEditService
 import team.themoment.datagsm.web.domain.student.service.WithdrawStudentService
+import team.themoment.datagsm.web.global.security.mfa.RequireMfa
 
 @Tag(name = "Student", description = "학생 관련 API")
 @RestController
@@ -162,6 +163,7 @@ class StudentController(
             ),
         ],
     )
+    @RequireMfa
     @GetMapping("/exports/excel")
     fun downloadStudentExcel(
         @Parameter(description = "졸업생 포함 여부") @RequestParam(required = false, defaultValue = "false") includeGraduates: Boolean,
@@ -186,6 +188,7 @@ class StudentController(
             ),
         ],
     )
+    @RequireMfa
     @PostMapping("/imports")
     fun uploadStudentExcel(
         @Parameter(
@@ -210,6 +213,7 @@ class StudentController(
             ApiResponse(responseCode = "404", description = "학생을 찾을 수 없음", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PostMapping("/{studentId}/graduate")
     fun graduateStudent(
         @Parameter(description = "학생 ID") @PathVariable studentId: Long,
@@ -228,6 +232,7 @@ class StudentController(
             ApiResponse(responseCode = "403", description = "ADMIN, ROOT 권한이 없음", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PostMapping("/graduate/third-grade")
     fun graduateThirdGradeStudents(): GraduateStudentResDto = graduateThirdGradeStudentsService.execute()
 
@@ -243,6 +248,7 @@ class StudentController(
             ApiResponse(responseCode = "404", description = "학생을 찾을 수 없음", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PostMapping("/{studentId}/withdraw")
     fun withdrawStudent(
         @Parameter(description = "학생 ID") @PathVariable studentId: Long,
@@ -265,6 +271,7 @@ class StudentController(
             ApiResponse(responseCode = "404", description = "학생을 찾을 수 없음", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PatchMapping("/{studentId}/status")
     fun updateStudentStatus(
         @Parameter(description = "학생 ID") @PathVariable studentId: Long,
@@ -322,6 +329,7 @@ class StudentController(
             ApiResponse(responseCode = "404", description = "존재하지 않는 학생이 포함됨", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PostMapping("/data-edit-requests")
     fun requestStudentDataEdit(
         @RequestBody @Valid reqDto: RequestStudentDataEditReqDto,

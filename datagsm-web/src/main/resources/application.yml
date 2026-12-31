@@ -52,6 +52,9 @@ spring:
     oauth-jwt:
       public-key: ${JWT_PUBLIC_KEY}
       allowed-client-ids: ${DATAGSM_WEB_ALLOWED_CLIENT_IDS}
+    mfa:
+      # datagsm-oauth-authorization과 같은 값을 쓴다. 끄면 @RequireMfa 작업에 추가 인증을 요구하지 않는다.
+      enabled: ${MFA_ENABLED:false}
     public-api:
       rate-limit:
         enabled: true

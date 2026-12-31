@@ -17,9 +17,11 @@ import team.themoment.datagsm.common.domain.account.dto.request.EmailCodeReqDto
 import team.themoment.datagsm.common.domain.account.dto.request.SendEmailReqDto
 import team.themoment.datagsm.common.domain.account.dto.request.SendPasswordResetEmailReqDto
 import team.themoment.datagsm.common.domain.account.dto.request.VerifyPasswordResetCodeReqDto
+import team.themoment.datagsm.common.domain.mfa.dto.response.MfaChallengeResDto
 import team.themoment.datagsm.oauth.authorization.domain.account.service.CheckPasswordResetCodeService
 import team.themoment.datagsm.oauth.authorization.domain.account.service.CheckSignupEmailService
 import team.themoment.datagsm.oauth.authorization.domain.account.service.CreateAccountService
+import team.themoment.datagsm.oauth.authorization.domain.account.service.CreatePasswordResetMfaChallengeService
 import team.themoment.datagsm.oauth.authorization.domain.account.service.ModifyPasswordService
 import team.themoment.datagsm.oauth.authorization.domain.account.service.SendPasswordResetEmailService
 import team.themoment.datagsm.oauth.authorization.domain.account.service.SendSignupEmailService
@@ -30,6 +32,7 @@ import team.themoment.datagsm.oauth.authorization.domain.account.service.SendSig
 class AccountController(
     private val sendPasswordResetEmailService: SendPasswordResetEmailService,
     private val checkPasswordResetCodeService: CheckPasswordResetCodeService,
+    private val createPasswordResetMfaChallengeService: CreatePasswordResetMfaChallengeService,
     private val modifyPasswordService: ModifyPasswordService,
     private val sendSignupEmailService: SendSignupEmailService,
     private val checkSignupEmailService: CheckSignupEmailService,
@@ -69,12 +72,42 @@ class AccountController(
         checkPasswordResetCodeService.execute(reqDto)
     }
 
-    @Operation(summary = "비밀번호 변경", description = "검증된 인증 코드로 비밀번호를 변경합니다. 모든 Refresh Token과 IdP 세션이 무효화되고 사용한 재설정 코드가 삭제됩니다.")
+    @Operation(
+        summary = "비밀번호 재설정용 패스키 인증 요청",
+        description =
+            "검증을 마친 인증 코드로 패스키 인증 옵션을 발급합니다. 비밀번호 변경이 428을 반환했을 때 호출하고, " +
+                "인증 결과를 challengeId와 함께 비밀번호 변경 요청에 담습니다. 재설정 코드의 유효 시간도 5분으로 다시 채웁니다.",
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "패스키 인증 요청 성공"),
+            ApiResponse(responseCode = "400", description = "요청 검증 실패 / 인증 코드 미검증 / 코드 불일치", content = [Content()]),
+            ApiResponse(responseCode = "404", description = "인증 코드 또는 계정이 존재하지 않음", content = [Content()]),
+            ApiResponse(responseCode = "409", description = "등록된 패스키가 없음. 패스키 없이 비밀번호를 변경할 수 있습니다.", content = [Content()]),
+            ApiResponse(responseCode = "429", description = "요청 횟수 초과", content = [Content()]),
+        ],
+    )
+    @PostMapping("/password-resets/mfa-challenges")
+    fun createPasswordResetMfaChallenge(
+        @RequestBody @Valid reqDto: VerifyPasswordResetCodeReqDto,
+    ): MfaChallengeResDto = createPasswordResetMfaChallengeService.execute(reqDto)
+
+    @Operation(
+        summary = "비밀번호 변경",
+        description =
+            "검증된 인증 코드로 비밀번호를 변경합니다. 추가 인증이 켜져 있고 패스키가 등록된 계정은 패스키 인증 결과도 필요하며, 없으면 428을 반환합니다. " +
+                "모든 Refresh Token, IdP 세션, 신뢰 기기가 무효화되고 사용한 재설정 코드가 삭제됩니다.",
+    )
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "204", description = "비밀번호 변경 성공", content = [Content()]),
-            ApiResponse(responseCode = "400", description = "요청 검증 실패 / 인증 코드 미검증 / 코드 불일치 / 이전 비밀번호와 동일", content = [Content()]),
-            ApiResponse(responseCode = "404", description = "인증 코드 또는 계정이 존재하지 않음", content = [Content()]),
+            ApiResponse(
+                responseCode = "400",
+                description = "요청 검증 실패 / 인증 코드 미검증 / 코드 불일치 / 이전 비밀번호와 동일 / 패스키 인증 실패",
+                content = [Content()],
+            ),
+            ApiResponse(responseCode = "404", description = "인증 코드 또는 계정이 존재하지 않음 / 만료되었거나 유효하지 않은 패스키 인증 요청", content = [Content()]),
+            ApiResponse(responseCode = "428", description = "패스키 인증 필요", content = [Content()]),
             ApiResponse(responseCode = "429", description = "요청 횟수 초과", content = [Content()]),
         ],
     )

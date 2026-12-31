@@ -29,6 +29,7 @@ import team.themoment.datagsm.web.domain.student.service.AcceptStudentEditReques
 import team.themoment.datagsm.web.domain.student.service.ApplyStudentEditRequestService
 import team.themoment.datagsm.web.domain.student.service.QueryStudentEditRequestService
 import team.themoment.datagsm.web.domain.student.service.RejectStudentEditRequestService
+import team.themoment.datagsm.web.global.security.mfa.RequireMfa
 import team.themoment.sdk.response.CommonApiResponse
 import tools.jackson.databind.JsonNode
 import java.beans.PropertyEditorSupport
@@ -122,6 +123,7 @@ class StudentEditRequestController(
             ApiResponse(responseCode = "409", description = "이미 처리된 신청이거나 신청한 동아리에 배정할 수 없음", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PostMapping("/requests/{requestId}/accept")
     fun accept(
         @PathVariable requestId: Long,

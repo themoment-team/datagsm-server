@@ -172,6 +172,15 @@ class SecurityConfigTest :
                         }
                 }
 
+                context("다른 계정의 추가 인증을 초기화하면") {
+                    val path = "/v1/accounts/1/mfa"
+
+                    it("관리자만 통과시킨다") {
+                        responseOf("DELETE", path, AccountRole.USER).status shouldBe HttpStatus.FORBIDDEN.value()
+                        responseOf("DELETE", path, AccountRole.ADMIN).status shouldBe HttpStatus.OK.value()
+                    }
+                }
+
                 context("내 프로젝트 삭제를 신청하면") {
                     val path = "/v1/students/me/projects/1/deletion-requests"
 

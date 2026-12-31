@@ -12,6 +12,8 @@ import team.themoment.datagsm.common.domain.application.repository.ApplicationJp
 import team.themoment.datagsm.common.domain.auth.repository.ApiKeyJpaRepository
 import team.themoment.datagsm.common.domain.client.repository.ClientJpaRepository
 import team.themoment.datagsm.common.domain.event.repository.EventJpaRepository
+import team.themoment.datagsm.common.domain.mfa.repository.PasskeyJpaRepository
+import team.themoment.datagsm.common.domain.mfa.repository.TrustedDeviceRedisRepository
 import team.themoment.datagsm.common.domain.oauth.repository.IdpSessionRedisRepository
 import team.themoment.datagsm.common.domain.oauth.repository.OauthConsentJpaRepository
 import team.themoment.datagsm.common.domain.oauth.repository.OauthRefreshTokenRedisRepository
@@ -30,9 +32,11 @@ class DeleteMyAccountServiceImpl(
     private val eventJpaRepository: EventJpaRepository,
     private val applicationJpaRepository: ApplicationJpaRepository,
     private val oauthConsentJpaRepository: OauthConsentJpaRepository,
+    private val passkeyJpaRepository: PasskeyJpaRepository,
     private val teacherJpaRepository: TeacherJpaRepository,
     private val idpSessionRedisRepository: IdpSessionRedisRepository,
     private val oauthRefreshTokenRedisRepository: OauthRefreshTokenRedisRepository,
+    private val trustedDeviceRedisRepository: TrustedDeviceRedisRepository,
 ) : DeleteMyAccountService {
     @Transactional
     override fun execute(reqDto: DeleteMyAccountReqDto) {
@@ -47,13 +51,17 @@ class DeleteMyAccountServiceImpl(
         deleteApplications(account)
         apiKeyJpaRepository.deleteByAccount(account)
         clientJpaRepository.deleteAllByAccount(account)
-        account.id?.let { oauthConsentJpaRepository.deleteAllByAccountId(it) }
+        account.id?.let {
+            oauthConsentJpaRepository.deleteAllByAccountId(it)
+            passkeyJpaRepository.deleteAllByAccountId(it)
+        }
         deleteTeacher(account)
         accountJpaRepository.delete(account)
 
         // Redis는 트랜잭션에 묶이지 않지만, DB 삭제가 실패해도 로그아웃만 된 상태라 안전한 쪽으로 남는다.
         idpSessionRedisRepository.deleteAll(idpSessionRedisRepository.findAllByEmail(account.email))
         oauthRefreshTokenRedisRepository.deleteAll(oauthRefreshTokenRedisRepository.findAllByEmail(account.email))
+        trustedDeviceRedisRepository.deleteAll(trustedDeviceRedisRepository.findAllByEmail(account.email))
     }
 
     // 애플리케이션 삭제 API와 같이, 다른 클라이언트에 부여된 이 애플리케이션의 scope를 먼저 걷어낸다.

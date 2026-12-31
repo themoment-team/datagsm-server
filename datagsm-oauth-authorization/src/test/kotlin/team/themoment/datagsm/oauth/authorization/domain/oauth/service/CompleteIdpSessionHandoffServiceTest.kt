@@ -6,13 +6,17 @@ import io.kotest.matchers.string.shouldContain
 import io.mockk.clearAllMocks
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import team.themoment.datagsm.common.domain.client.entity.ClientJpaEntity
 import team.themoment.datagsm.common.domain.client.repository.ClientJpaRepository
+import team.themoment.datagsm.common.domain.mfa.entity.TrustedDeviceRedisEntity
+import team.themoment.datagsm.common.domain.mfa.repository.TrustedDeviceRedisRepository
 import team.themoment.datagsm.common.domain.oauth.entity.IdpSessionHandoffRedisEntity
+import team.themoment.datagsm.common.domain.oauth.entity.IdpSessionRedisEntity
 import team.themoment.datagsm.common.domain.oauth.repository.IdpSessionHandoffRedisRepository
 import team.themoment.datagsm.common.domain.oauth.repository.IdpSessionRedisRepository
 import team.themoment.datagsm.common.global.data.OauthEnvironment
@@ -25,6 +29,7 @@ class CompleteIdpSessionHandoffServiceTest :
 
         val mockIdpSessionHandoffRedisRepository = mockk<IdpSessionHandoffRedisRepository>(relaxed = true)
         val mockIdpSessionRedisRepository = mockk<IdpSessionRedisRepository>(relaxed = true)
+        val mockTrustedDeviceRedisRepository = mockk<TrustedDeviceRedisRepository>()
         val mockClientJpaRepository = mockk<ClientJpaRepository>()
         val mockOauthEnvironment = mockk<OauthEnvironment>()
 
@@ -32,6 +37,7 @@ class CompleteIdpSessionHandoffServiceTest :
             CompleteIdpSessionHandoffServiceImpl(
                 mockIdpSessionHandoffRedisRepository,
                 mockIdpSessionRedisRepository,
+                mockTrustedDeviceRedisRepository,
                 mockClientJpaRepository,
                 mockOauthEnvironment,
             )
@@ -118,6 +124,49 @@ class CompleteIdpSessionHandoffServiceTest :
 
                         response.statusCode shouldBe HttpStatus.FOUND
                         response.headers.location?.toString() shouldBe testRedirectUrl
+                    }
+                }
+
+                context("기기 신뢰를 선택한 로그인일 때") {
+                    val deviceSlot = slot<TrustedDeviceRedisEntity>()
+
+                    beforeEach {
+                        every { mockIdpSessionHandoffRedisRepository.findById(testTicket) } returns
+                            Optional.of(handoff.copy(trustDevice = true))
+                        every { mockTrustedDeviceRedisRepository.save(capture(deviceSlot)) } answers { firstArg() }
+                    }
+
+                    it("신뢰 기기 쿠키를 세션 쿠키와 함께 심고 서버에는 해시만 저장해야 한다") {
+                        // Given
+                        every { mockIdpSessionRedisRepository.findById(testSessionId) } returns
+                            Optional.of(IdpSessionRedisEntity(sessionId = testSessionId, email = "user@gsm.hs.kr", ttl = sessionTtl))
+
+                        // When
+                        val response = completeIdpSessionHandoffService.execute(testTicket, testVerifier, "same-site", "navigate")
+
+                        // Then
+                        val cookies = response.headers[HttpHeaders.SET_COOKIE].orEmpty()
+                        cookies.size shouldBe 2
+                        val cookie = cookies.single { it.startsWith("datagsm_trusted_device=") }
+                        cookie shouldContain "Path=/v1/oauth"
+                        cookie shouldContain "Max-Age=2592000"
+                        cookie shouldContain "HttpOnly"
+                        cookie shouldContain "Secure"
+                        cookie shouldContain "SameSite=Lax"
+                        deviceSlot.captured.tokenHash shouldBe sha256Hex(cookie.substringAfter("=").substringBefore(";"))
+                        deviceSlot.captured.email shouldBe "user@gsm.hs.kr"
+                    }
+
+                    it("그사이 세션이 끊겼으면 기기를 신뢰하지 않아야 한다") {
+                        // Given
+                        every { mockIdpSessionRedisRepository.findById(testSessionId) } returns Optional.empty()
+
+                        // When
+                        val response = completeIdpSessionHandoffService.execute(testTicket, testVerifier, "same-site", "navigate")
+
+                        // Then
+                        response.headers[HttpHeaders.SET_COOKIE].orEmpty().size shouldBe 1
+                        verify(exactly = 0) { mockTrustedDeviceRedisRepository.save(any()) }
                     }
                 }
 

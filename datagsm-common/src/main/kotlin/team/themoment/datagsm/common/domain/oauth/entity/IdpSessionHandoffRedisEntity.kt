@@ -19,6 +19,7 @@ data class IdpSessionHandoffRedisEntity(
     val sessionId: String,
     val clientId: String,
     val redirectUrl: String,
+    val trustDevice: Boolean = false,
     @TimeToLive
     val ttl: Long,
 )

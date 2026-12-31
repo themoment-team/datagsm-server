@@ -3,10 +3,13 @@ package team.themoment.datagsm.oauth.authorization.domain.oauth.service.impl
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseCookie
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import team.themoment.datagsm.common.domain.client.repository.ClientJpaRepository
+import team.themoment.datagsm.common.domain.mfa.entity.TrustedDeviceRedisEntity
+import team.themoment.datagsm.common.domain.mfa.repository.TrustedDeviceRedisRepository
 import team.themoment.datagsm.common.domain.oauth.entity.IdpSessionHandoffRedisEntity
 import team.themoment.datagsm.common.domain.oauth.exception.OAuthException
 import team.themoment.datagsm.common.domain.oauth.repository.IdpSessionHandoffRedisRepository
@@ -17,13 +20,16 @@ import team.themoment.datagsm.common.global.security.util.OpaqueTokenHashUtil
 import team.themoment.datagsm.oauth.authorization.domain.oauth.service.CompleteIdpSessionHandoffService
 import team.themoment.datagsm.oauth.authorization.global.util.OauthAuthorizeErrorRedirect
 import team.themoment.datagsm.oauth.authorization.global.util.OauthRedirectUri
+import team.themoment.datagsm.oauth.authorization.global.util.TrustedDeviceCookieFactory
 import team.themoment.sdk.logging.logger.logger
 import java.net.URI
+import java.util.UUID
 
 @Service
 class CompleteIdpSessionHandoffServiceImpl(
     private val idpSessionHandoffRedisRepository: IdpSessionHandoffRedisRepository,
     private val idpSessionRedisRepository: IdpSessionRedisRepository,
+    private val trustedDeviceRedisRepository: TrustedDeviceRedisRepository,
     private val clientJpaRepository: ClientJpaRepository,
     private val oauthEnvironment: OauthEnvironment,
 ) : CompleteIdpSessionHandoffService {
@@ -84,13 +90,25 @@ class CompleteIdpSessionHandoffServiceImpl(
 
         recordUserAgent(handoff.sessionId, userAgent)
 
-        return ResponseEntity
-            .status(HttpStatus.FOUND)
-            .header(
-                HttpHeaders.SET_COOKIE,
-                IdpSessionCookieFactory.issued(oauthEnvironment, handoff.sessionId).toString(),
-            ).location(URI.create(handoff.redirectUrl))
-            .build()
+        val response =
+            ResponseEntity
+                .status(HttpStatus.FOUND)
+                .header(
+                    HttpHeaders.SET_COOKIE,
+                    IdpSessionCookieFactory.issued(oauthEnvironment, handoff.sessionId).toString(),
+                ).location(URI.create(handoff.redirectUrl))
+        if (handoff.trustDevice) {
+            trustDevice(handoff.sessionId)?.let { response.header(HttpHeaders.SET_COOKIE, it.toString()) }
+        }
+        return response.build()
+    }
+
+    // 로그인한 뒤 비밀번호가 바뀌었다면 세션이 지워져 있으므로, 그 로그인으로는 기기를 신뢰하지 않는다.
+    private fun trustDevice(sessionId: String): ResponseCookie? {
+        val session = idpSessionRedisRepository.findByIdOrNull(sessionId) ?: return null
+        val token = UUID.randomUUID().toString()
+        trustedDeviceRedisRepository.save(TrustedDeviceRedisEntity(tokenHash = OpaqueTokenHashUtil.hash(token), email = session.email))
+        return TrustedDeviceCookieFactory.issued(token, oauthEnvironment.idpSessionCookieSecure)
     }
 
     // 세션을 만든 POST는 BFF의 서버-투-서버 호출이라 User-Agent가 BFF의 것이다.

@@ -36,6 +36,7 @@ object Dependencies {
 
     // Spring Security
     const val SPRING_SECURITY_CORE = "org.springframework.security:spring-security-core"
+    const val SPRING_SECURITY_WEBAUTHN = "org.springframework.security:spring-security-webauthn"
 
     // JWT
     const val JJWT = "io.jsonwebtoken:jjwt-api:${JJWT_VERSION}"

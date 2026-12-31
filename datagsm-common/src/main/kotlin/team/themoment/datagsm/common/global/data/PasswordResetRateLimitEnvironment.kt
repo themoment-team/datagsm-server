@@ -11,6 +11,8 @@ data class PasswordResetRateLimitEnvironment(
     val signupSend: RateLimitConfig,
     val signupCheck: RateLimitConfig,
     val login: RateLimitConfig,
+    val mfaSend: RateLimitConfig,
+    val mfaVerify: RateLimitConfig,
 ) {
     data class RateLimitConfig(
         val capacity: Long,

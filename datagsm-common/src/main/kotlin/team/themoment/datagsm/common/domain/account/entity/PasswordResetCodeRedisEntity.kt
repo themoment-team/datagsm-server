@@ -4,7 +4,7 @@ import org.springframework.data.annotation.Id
 import org.springframework.data.redis.core.RedisHash
 import org.springframework.data.redis.core.TimeToLive
 
-@RedisHash("passwordResetCode")
+@RedisHash(PasswordResetCodeRedisEntity.KEYSPACE)
 data class PasswordResetCodeRedisEntity(
     @Id
     val email: String,
@@ -12,4 +12,8 @@ data class PasswordResetCodeRedisEntity(
     val verified: Boolean = false,
     @TimeToLive
     val ttl: Long,
-)
+) {
+    companion object {
+        const val KEYSPACE = "passwordResetCode"
+    }
+}

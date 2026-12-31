@@ -21,6 +21,9 @@ import team.themoment.datagsm.common.domain.auth.repository.ApiKeyJpaRepository
 import team.themoment.datagsm.common.domain.client.repository.ClientJpaRepository
 import team.themoment.datagsm.common.domain.event.entity.EventJpaEntity
 import team.themoment.datagsm.common.domain.event.repository.EventJpaRepository
+import team.themoment.datagsm.common.domain.mfa.entity.TrustedDeviceRedisEntity
+import team.themoment.datagsm.common.domain.mfa.repository.PasskeyJpaRepository
+import team.themoment.datagsm.common.domain.mfa.repository.TrustedDeviceRedisRepository
 import team.themoment.datagsm.common.domain.oauth.entity.IdpSessionRedisEntity
 import team.themoment.datagsm.common.domain.oauth.entity.OauthRefreshTokenRedisEntity
 import team.themoment.datagsm.common.domain.oauth.repository.IdpSessionRedisRepository
@@ -42,9 +45,11 @@ class DeleteMyAccountServiceTest :
         lateinit var mockEventJpaRepository: EventJpaRepository
         lateinit var mockApplicationJpaRepository: ApplicationJpaRepository
         lateinit var mockOauthConsentJpaRepository: OauthConsentJpaRepository
+        lateinit var mockPasskeyJpaRepository: PasskeyJpaRepository
         lateinit var mockTeacherJpaRepository: TeacherJpaRepository
         lateinit var mockIdpSessionRedisRepository: IdpSessionRedisRepository
         lateinit var mockOauthRefreshTokenRedisRepository: OauthRefreshTokenRedisRepository
+        lateinit var mockTrustedDeviceRedisRepository: TrustedDeviceRedisRepository
         lateinit var deleteMyAccountService: DeleteMyAccountService
 
         val email = "user@gsm.hs.kr"
@@ -70,12 +75,15 @@ class DeleteMyAccountServiceTest :
             justRun { mockApiKeyJpaRepository.deleteByAccount(account) }
             justRun { mockClientJpaRepository.deleteAllByAccount(account) }
             justRun { mockOauthConsentJpaRepository.deleteAllByAccountId(1L) }
+            justRun { mockPasskeyJpaRepository.deleteAllByAccountId(1L) }
             justRun { mockTeacherJpaRepository.deleteById(any()) }
             justRun { mockAccountJpaRepository.delete(account) }
             every { mockIdpSessionRedisRepository.findAllByEmail(email) } returns emptyList()
             justRun { mockIdpSessionRedisRepository.deleteAll(any<Iterable<IdpSessionRedisEntity>>()) }
             every { mockOauthRefreshTokenRedisRepository.findAllByEmail(email) } returns emptyList()
             justRun { mockOauthRefreshTokenRedisRepository.deleteAll(any<Iterable<OauthRefreshTokenRedisEntity>>()) }
+            every { mockTrustedDeviceRedisRepository.findAllByEmail(email) } returns emptyList()
+            justRun { mockTrustedDeviceRedisRepository.deleteAll(any<Iterable<TrustedDeviceRedisEntity>>()) }
         }
 
         beforeEach {
@@ -87,9 +95,11 @@ class DeleteMyAccountServiceTest :
             mockEventJpaRepository = mockk()
             mockApplicationJpaRepository = mockk()
             mockOauthConsentJpaRepository = mockk()
+            mockPasskeyJpaRepository = mockk()
             mockTeacherJpaRepository = mockk()
             mockIdpSessionRedisRepository = mockk()
             mockOauthRefreshTokenRedisRepository = mockk()
+            mockTrustedDeviceRedisRepository = mockk()
             deleteMyAccountService =
                 DeleteMyAccountServiceImpl(
                     mockCurrentUserProvider,
@@ -100,9 +110,11 @@ class DeleteMyAccountServiceTest :
                     mockEventJpaRepository,
                     mockApplicationJpaRepository,
                     mockOauthConsentJpaRepository,
+                    mockPasskeyJpaRepository,
                     mockTeacherJpaRepository,
                     mockIdpSessionRedisRepository,
                     mockOauthRefreshTokenRedisRepository,
+                    mockTrustedDeviceRedisRepository,
                 )
         }
 
@@ -132,13 +144,14 @@ class DeleteMyAccountServiceTest :
                             mockApiKeyJpaRepository.deleteByAccount(account)
                             mockClientJpaRepository.deleteAllByAccount(account)
                             mockOauthConsentJpaRepository.deleteAllByAccountId(1L)
+                            mockPasskeyJpaRepository.deleteAllByAccountId(1L)
                             mockAccountJpaRepository.delete(account)
                         }
                     }
                 }
 
-                context("로그인 세션과 refresh token이 남아 있을 때") {
-                    it("해당 이메일의 세션과 토큰을 모두 삭제해야 한다") {
+                context("로그인 세션·refresh token·신뢰 기기가 남아 있을 때") {
+                    it("해당 이메일의 세션·토큰·신뢰 기기를 모두 삭제해야 한다") {
                         // Given
                         val account = account()
                         val sessions = listOf(IdpSessionRedisEntity(sessionId = "s1", email = email, ttl = 60))
@@ -153,7 +166,9 @@ class DeleteMyAccountServiceTest :
                                     ttl = 60,
                                 ),
                             )
+                        val devices = listOf(TrustedDeviceRedisEntity("device-1", email))
                         stubCleanup(account)
+                        every { mockTrustedDeviceRedisRepository.findAllByEmail(email) } returns devices
                         every { mockIdpSessionRedisRepository.findAllByEmail(email) } returns sessions
                         every { mockOauthRefreshTokenRedisRepository.findAllByEmail(email) } returns tokens
 
@@ -163,6 +178,7 @@ class DeleteMyAccountServiceTest :
                         // Then
                         verify(exactly = 1) { mockIdpSessionRedisRepository.deleteAll(sessions) }
                         verify(exactly = 1) { mockOauthRefreshTokenRedisRepository.deleteAll(tokens) }
+                        verify(exactly = 1) { mockTrustedDeviceRedisRepository.deleteAll(devices) }
                     }
                 }
 

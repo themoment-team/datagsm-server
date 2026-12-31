@@ -25,7 +25,8 @@ class SendPasswordResetEmailServiceImpl(
         val code = EmailCodeGenerator.generate()
         val passwordResetCodeRedisEntity =
             PasswordResetCodeRedisEntity(
-                email = account.email,
+                // 계정 조회처럼 대소문자를 구분하지 않도록, 저장과 조회 모두 소문자 이메일을 키로 쓴다.
+                email = account.email.lowercase(),
                 code = code,
                 verified = false,
                 ttl = 300,

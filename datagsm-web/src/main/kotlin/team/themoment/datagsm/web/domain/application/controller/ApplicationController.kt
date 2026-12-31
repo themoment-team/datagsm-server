@@ -30,6 +30,7 @@ import team.themoment.datagsm.web.domain.application.service.ModifyApplicationSe
 import team.themoment.datagsm.web.domain.application.service.ModifyOAuthScopeService
 import team.themoment.datagsm.web.domain.application.service.QueryApplicationService
 import team.themoment.datagsm.web.domain.application.service.SearchApplicationService
+import team.themoment.datagsm.web.global.security.mfa.RequireMfa
 import team.themoment.sdk.response.CommonApiResponse
 
 @Tag(name = "Application", description = "Third-party Application 관련 API")
@@ -95,6 +96,7 @@ class ApplicationController(
             ApiResponse(responseCode = "404", description = "Application을 찾을 수 없음", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PatchMapping("/{id}")
     fun modifyApplication(
         @PathVariable id: String,
@@ -110,6 +112,7 @@ class ApplicationController(
             ApiResponse(responseCode = "404", description = "Application을 찾을 수 없음", content = [Content()]),
         ],
     )
+    @RequireMfa
     @DeleteMapping("/{id}")
     fun deleteApplication(
         @PathVariable id: String,
@@ -129,6 +132,7 @@ class ApplicationController(
             ApiResponse(responseCode = "409", description = "Application에 같은 이름의 권한 범위가 이미 존재함", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PostMapping("/{id}/scopes")
     fun addScope(
         @PathVariable id: String,
@@ -149,6 +153,7 @@ class ApplicationController(
             ApiResponse(responseCode = "409", description = "같은 이름의 권한 범위가 존재함 (수정 대상 자신도 포함하며 소유자 권한 검사보다 먼저 확인)", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PatchMapping("/{id}/scopes/{scopeId}")
     fun modifyScope(
         @PathVariable id: String,
@@ -165,6 +170,7 @@ class ApplicationController(
             ApiResponse(responseCode = "404", description = "Application 또는 OAuth 권한 범위를 찾을 수 없음", content = [Content()]),
         ],
     )
+    @RequireMfa
     @DeleteMapping("/{id}/scopes/{scopeId}")
     fun deleteScope(
         @PathVariable id: String,

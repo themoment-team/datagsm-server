@@ -13,11 +13,16 @@ import team.themoment.datagsm.common.domain.account.entity.AccountJpaEntity
 import team.themoment.datagsm.common.domain.account.entity.PasswordResetCodeRedisEntity
 import team.themoment.datagsm.common.domain.account.repository.AccountJpaRepository
 import team.themoment.datagsm.common.domain.account.repository.PasswordResetCodeRedisRepository
+import team.themoment.datagsm.common.domain.mfa.entity.MfaLoginRedisEntity
+import team.themoment.datagsm.common.domain.mfa.entity.TrustedDeviceRedisEntity
+import team.themoment.datagsm.common.domain.mfa.repository.MfaLoginRedisRepository
+import team.themoment.datagsm.common.domain.mfa.repository.TrustedDeviceRedisRepository
 import team.themoment.datagsm.common.domain.oauth.entity.IdpSessionRedisEntity
 import team.themoment.datagsm.common.domain.oauth.entity.OauthRefreshTokenRedisEntity
 import team.themoment.datagsm.common.domain.oauth.repository.IdpSessionRedisRepository
 import team.themoment.datagsm.common.domain.oauth.repository.OauthRefreshTokenRedisRepository
 import team.themoment.datagsm.oauth.authorization.domain.account.service.impl.ModifyPasswordServiceImpl
+import team.themoment.datagsm.oauth.authorization.global.data.MfaEnvironment
 import team.themoment.sdk.exception.ExpectedException
 import java.util.Optional
 
@@ -29,6 +34,9 @@ class ModifyPasswordServiceImplTest :
         val oauthRefreshTokenRedisRepository = mockk<OauthRefreshTokenRedisRepository>(relaxed = true)
         val idpSessionRedisRepository = mockk<IdpSessionRedisRepository>(relaxed = true)
 
+        val trustedDeviceRedisRepository = mockk<TrustedDeviceRedisRepository>(relaxed = true)
+        val mfaLoginRedisRepository = mockk<MfaLoginRedisRepository>(relaxed = true)
+
         val service =
             ModifyPasswordServiceImpl(
                 passwordResetCodeRedisRepository,
@@ -36,6 +44,12 @@ class ModifyPasswordServiceImplTest :
                 passwordEncoder,
                 oauthRefreshTokenRedisRepository,
                 idpSessionRedisRepository,
+                trustedDeviceRedisRepository,
+                mfaLoginRedisRepository,
+                mockk(),
+                mockk(),
+                mockk(),
+                MfaEnvironment(enabled = false, rpId = "datagsm.kr", allowedOrigins = emptySet(), allowedClientIds = emptySet()),
             )
 
         Given("verified가 false일 때") {
@@ -223,6 +237,39 @@ class ModifyPasswordServiceImplTest :
                     val deletedSlot = slot<Iterable<IdpSessionRedisEntity>>()
                     verify(exactly = 1) { idpSessionRedisRepository.deleteAll(capture(deletedSlot)) }
                     deletedSlot.captured.map { it.sessionId } shouldBe listOf("session-1", "session-2")
+                }
+            }
+        }
+
+        Given("계정과 대소문자가 다르게 입력된 이메일로") {
+            val typedEmail = "User@gsm.hs.kr"
+            val accountEmail = "user@gsm.hs.kr"
+            val account =
+                AccountJpaEntity().apply {
+                    this.email = accountEmail
+                    this.password = "hashedOldPassword"
+                }
+            val sessions = listOf(IdpSessionRedisEntity(sessionId = "session-3", email = accountEmail, ttl = 28800))
+            val devices = listOf(TrustedDeviceRedisEntity("device-1", accountEmail))
+            val logins = listOf(MfaLoginRedisEntity("login-1", accountEmail, "state-1", ttl = 600))
+
+            every { passwordResetCodeRedisRepository.findById(typedEmail) } returns
+                Optional.of(PasswordResetCodeRedisEntity(email = typedEmail, code = "12345678", verified = true, ttl = 300))
+            every { accountJpaRepository.findByEmail(typedEmail) } returns Optional.of(account)
+            every { passwordEncoder.matches("newPassword456!", "hashedOldPassword") } returns false
+            every { passwordEncoder.encode("newPassword456!") } returns "hashedNewPassword"
+            every { accountJpaRepository.save(account) } returns account
+            every { idpSessionRedisRepository.findAllByEmail(accountEmail) } returns sessions
+            every { trustedDeviceRedisRepository.findAllByEmail(accountEmail) } returns devices
+            every { mfaLoginRedisRepository.findAllByEmail(accountEmail) } returns logins
+
+            When("새 비밀번호로 변경하면") {
+                service.execute(ChangePasswordReqDto(email = typedEmail, code = "12345678", newPassword = "newPassword456!"))
+
+                Then("계정의 세션·신뢰 기기·진행 중인 로그인이 모두 삭제된다") {
+                    verify(exactly = 1) { idpSessionRedisRepository.deleteAll(sessions) }
+                    verify(exactly = 1) { trustedDeviceRedisRepository.deleteAll(devices) }
+                    verify(exactly = 1) { mfaLoginRedisRepository.deleteAll(logins) }
                 }
             }
         }

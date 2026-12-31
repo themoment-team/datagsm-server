@@ -387,14 +387,12 @@ class ModifyStudentExcelServiceTest :
                         every { mockClubRepository.findAllByNameInAndType(any(), ClubType.AUTONOMOUS_CLUB) } returns
                             listOf(autonomousClub)
                         every { mockStudentRepository.bulkUpdateStudentFields(any<List<StudentBulkUpdateDto>>()) } just Runs
-                        every { mockStudentRepository.bulkUpdateEmails(any()) } just Runs
 
                         // When
                         modifyStudentExcelService.execute(MockMultipartFile("file", "students.xlsx", null, excelBytes))
 
                         // Then
                         verify { mockStudentRepository.bulkUpdateStudentFields(match { it.single().name == "홍길동" }) }
-                        verify { mockStudentRepository.bulkUpdateEmails(mapOf(1L to "s1101@gsm.hs.kr")) }
                     }
                 }
 
