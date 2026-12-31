@@ -71,6 +71,7 @@ class SecurityConfig(
                     .authenticated()
                     .requestMatchers(
                         HttpMethod.POST,
+                        "/v1/students/me/requests",
                         "/v1/students/me/projects",
                         "/v1/students/me/projects/icons/upload-url",
                         "/v1/students/me/projects/{projectId}/deletion-requests",
@@ -102,6 +103,8 @@ class SecurityConfig(
                     .requestMatchers(HttpMethod.DELETE, "/v1/auth/api-keys/{apiKeyId}")
                     .hasAnyRole(AccountRole.ADMIN.name, AccountRole.ROOT.name)
                     .requestMatchers(HttpMethod.PATCH, "/v1/auth/api-keys/{apiKeyId}/expiration")
+                    .hasAnyRole(AccountRole.ADMIN.name, AccountRole.ROOT.name)
+                    .requestMatchers(HttpMethod.PATCH, "/v1/auth/api-keys/{apiKeyId}/scopes")
                     .hasAnyRole(AccountRole.ADMIN.name, AccountRole.ROOT.name)
                     .requestMatchers(HttpMethod.GET, "/v1/clients")
                     .hasAnyRole(AccountRole.ADMIN.name, AccountRole.ROOT.name)

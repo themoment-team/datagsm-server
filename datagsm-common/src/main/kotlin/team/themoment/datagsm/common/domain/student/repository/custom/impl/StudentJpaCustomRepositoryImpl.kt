@@ -440,27 +440,6 @@ class StudentJpaCustomRepositoryImpl(
             ).where(studentJpaEntity.autonomousClub.eq(club))
             .fetch()
 
-    override fun bulkUpdateEmails(emailUpdates: Map<Long, String>) {
-        if (emailUpdates.isEmpty()) return
-
-        val ids = emailUpdates.keys.toList()
-        val tempPairs = ids.map { id -> id to "tmp_$id" }
-
-        jpaQueryFactory
-            .update(studentJpaEntity)
-            .set(studentJpaEntity.email, buildEmailCaseExpr(tempPairs))
-            .where(studentJpaEntity.id.`in`(ids))
-            .execute()
-
-        val actualPairs = emailUpdates.entries.map { (id, email) -> id to email }
-
-        jpaQueryFactory
-            .update(studentJpaEntity)
-            .set(studentJpaEntity.email, buildEmailCaseExpr(actualPairs))
-            .where(studentJpaEntity.id.`in`(ids))
-            .execute()
-    }
-
     override fun bulkUpdateStudentFields(updates: List<StudentBulkUpdateDto>) {
         if (updates.isEmpty()) return
         val ids = updates.map { it.id }
@@ -611,15 +590,4 @@ class StudentJpaCustomRepositoryImpl(
                 caseWhen.`when`(studentJpaEntity.id.eq(id)).then(expr)
             }.otherwise(path)
     }
-
-    private fun buildEmailCaseExpr(pairs: List<Pair<Long, String>>): Expression<String> =
-        pairs
-            .drop(1)
-            .fold(
-                CaseBuilder()
-                    .`when`(studentJpaEntity.id.eq(pairs[0].first))
-                    .then(pairs[0].second),
-            ) { caseWhen, (id, email) ->
-                caseWhen.`when`(studentJpaEntity.id.eq(id)).then(email)
-            }.otherwise(studentJpaEntity.email)
 }

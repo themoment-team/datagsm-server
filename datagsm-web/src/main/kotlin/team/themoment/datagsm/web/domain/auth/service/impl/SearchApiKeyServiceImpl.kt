@@ -4,7 +4,7 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import team.themoment.datagsm.common.domain.auth.dto.request.SearchApiKeyReqDto
-import team.themoment.datagsm.common.domain.auth.dto.response.ApiKeyResDto
+import team.themoment.datagsm.common.domain.auth.dto.response.AdminApiKeyResDto
 import team.themoment.datagsm.common.domain.auth.dto.response.ApiKeySearchResDto
 import team.themoment.datagsm.common.domain.auth.repository.ApiKeyJpaRepository
 import team.themoment.datagsm.web.domain.auth.service.SearchApiKeyService
@@ -33,8 +33,10 @@ class SearchApiKeyServiceImpl(
             totalElements = apiKeyPage.totalElements,
             apiKeys =
                 apiKeyPage.content.map { entity ->
-                    ApiKeyResDto(
+                    AdminApiKeyResDto(
                         id = entity.id!!,
+                        accountId = entity.account.id!!,
+                        accountEmail = entity.account.email,
                         apiKey = entity.maskedValue,
                         expiresAt = entity.expiresAt,
                         expiresInDays = maxOf(0L, ChronoUnit.DAYS.between(now, entity.expiresAt)),

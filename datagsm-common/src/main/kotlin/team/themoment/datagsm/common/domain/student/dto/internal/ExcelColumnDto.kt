@@ -7,7 +7,7 @@ import team.themoment.datagsm.common.domain.student.entity.constant.StudentRole
 
 // specialty(전공) 필드는 엑셀 양식에 미포함 — API(PATCH /v1/students/me/specialty)를 통해서만 수정 가능
 data class ExcelColumnDto(
-    @field:Schema(description = "학생 성명", example = "홍길동", maxLength = 50)
+    @field:Schema(description = "학생 성명", example = "홍길동", maxLength = 30)
     val name: String,
     @field:Schema(description = "학번", example = "1101", minimum = "1101", maximum = "3418")
     val number: Int?,

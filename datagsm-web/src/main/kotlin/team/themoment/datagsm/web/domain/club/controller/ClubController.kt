@@ -145,12 +145,16 @@ class ClubController(
         description =
             "XLSX 또는 XLS 파일의 첫 시트로 동아리 전체를 동기화합니다. 첫 행의 6개 열은 순서대로 동아리명, 동아리종류, 부장, 창설학년도, 운영상태, 폐지학년도여야 " +
                 "합니다. 부장은 학번 이름 형식(예: 2404 김태은)입니다. 엑셀에 없는 동아리는 학생 참조를 해제한 뒤 삭제하며 폐지된 동아리도 학생 참조를 해제합니다. " +
-                "(ADMIN, ROOT 권한 필요)",
+                "이름 변경은 지원하지 않으며, 신규 동아리 추가와 기존 동아리 삭제를 한 파일에서 함께 할 수 없습니다. (ADMIN, ROOT 권한 필요)",
     )
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "업로드 성공"),
-            ApiResponse(responseCode = "400", description = "지원하지 않는 확장자, 잘못된 헤더·셀 값·부장 형식, 빈 동아리 목록 또는 중복 이름", content = [Content()]),
+            ApiResponse(
+                responseCode = "400",
+                description = "지원하지 않는 확장자, 잘못된 헤더·셀 값·부장 형식, 빈 동아리 목록, 중복 이름 또는 추가와 삭제 동시 요청",
+                content = [Content()],
+            ),
             ApiResponse(responseCode = "404", description = "부장의 학번과 이름에 해당하는 학생을 찾을 수 없음", content = [Content()]),
             ApiResponse(responseCode = "401", description = "로그인 인증 실패", content = [Content()]),
             ApiResponse(responseCode = "403", description = "관리자 권한 부족", content = [Content()]),

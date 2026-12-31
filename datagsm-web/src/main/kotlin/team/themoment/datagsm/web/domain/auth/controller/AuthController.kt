@@ -3,6 +3,7 @@ package team.themoment.datagsm.web.domain.auth.controller
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -22,19 +23,23 @@ import team.themoment.datagsm.common.domain.account.entity.constant.AccountRole
 import team.themoment.datagsm.common.domain.auth.dto.request.CreateApiKeyReqDto
 import team.themoment.datagsm.common.domain.auth.dto.request.ExtendApiKeyReqDto
 import team.themoment.datagsm.common.domain.auth.dto.request.ModifyApiKeyReqDto
+import team.themoment.datagsm.common.domain.auth.dto.request.ModifyApiKeyScopesReqDto
 import team.themoment.datagsm.common.domain.auth.dto.request.SearchApiKeyReqDto
 import team.themoment.datagsm.common.domain.auth.dto.response.ApiKeyResDto
 import team.themoment.datagsm.common.domain.auth.dto.response.ApiKeySearchResDto
+import team.themoment.datagsm.common.domain.auth.dto.response.ApiKeyUsageResDto
 import team.themoment.datagsm.common.domain.auth.dto.response.ApiScopeGroupListResDto
 import team.themoment.datagsm.common.domain.auth.dto.response.ApiScopeResDto
 import team.themoment.datagsm.web.domain.auth.service.CreateCurrentAccountApiKeyService
 import team.themoment.datagsm.web.domain.auth.service.DeleteApiKeyByIdService
 import team.themoment.datagsm.web.domain.auth.service.DeleteCurrentAccountApiKeyService
 import team.themoment.datagsm.web.domain.auth.service.ExtendApiKeyByIdService
+import team.themoment.datagsm.web.domain.auth.service.ModifyApiKeyScopesByIdService
 import team.themoment.datagsm.web.domain.auth.service.ModifyCurrentAccountApiKeyService
 import team.themoment.datagsm.web.domain.auth.service.QueryApiScopeByScopeNameService
 import team.themoment.datagsm.web.domain.auth.service.QueryApiScopeGroupService
 import team.themoment.datagsm.web.domain.auth.service.QueryCurrentAccountApiKeyService
+import team.themoment.datagsm.web.domain.auth.service.QueryCurrentAccountApiKeyUsageService
 import team.themoment.datagsm.web.domain.auth.service.RotateCurrentAccountApiKeyService
 import team.themoment.datagsm.web.domain.auth.service.SearchApiKeyService
 import team.themoment.datagsm.web.global.security.mfa.RequireMfa
@@ -48,8 +53,10 @@ class AuthController(
     private val deleteCurrentAccountApiKeyService: DeleteCurrentAccountApiKeyService,
     private val deleteApiKeyByIdService: DeleteApiKeyByIdService,
     private val extendApiKeyByIdService: ExtendApiKeyByIdService,
+    private val modifyApiKeyScopesByIdService: ModifyApiKeyScopesByIdService,
     private val modifyCurrentAccountApiKeyService: ModifyCurrentAccountApiKeyService,
     private val queryCurrentAccountApiKeyService: QueryCurrentAccountApiKeyService,
+    private val queryCurrentAccountApiKeyUsageService: QueryCurrentAccountApiKeyUsageService,
     private val queryApiScopeByScopeNameService: QueryApiScopeByScopeNameService,
     private val queryApiScopeGroupService: QueryApiScopeGroupService,
     private val rotateCurrentAccountApiKeyService: RotateCurrentAccountApiKeyService,
@@ -160,6 +167,29 @@ class AuthController(
         @RequestBody @Valid reqDto: ExtendApiKeyReqDto,
     ): ApiKeyResDto = extendApiKeyByIdService.execute(apiKeyId, reqDto)
 
+    @Operation(
+        summary = "ID로 API 키 권한 범위 수정",
+        description =
+            "특정 ID를 가진 API 키의 권한 범위를 수정합니다. 키 값과 만료일은 유지되며 API 키는 마스킹되어 반환됩니다. " +
+                "키를 발급한 계정의 역할에 허용된 범위만 지정할 수 있습니다. 관리자 전용 API입니다. (ADMIN, ROOT 권한 필요)",
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "API 키 권한 범위 수정 성공"),
+            ApiResponse(responseCode = "400", description = "요청 검증 실패 / 키를 발급한 계정에 허용되지 않는 scope", content = [Content()]),
+            ApiResponse(responseCode = "404", description = "API 키를 찾을 수 없음 / 계정을 찾을 수 없음", content = [Content()]),
+            ApiResponse(responseCode = "403", description = "관리자 권한 없음", content = [Content()]),
+            ApiResponse(responseCode = "401", description = "인증 실패", content = [Content()]),
+        ],
+    )
+    @PatchMapping("/api-keys/{apiKeyId}/scopes")
+    fun modifyApiKeyScopesById(
+        @Parameter(description = "권한 범위를 수정할 API 키 ID", required = true)
+        @PathVariable
+        apiKeyId: Long,
+        @RequestBody @Valid reqDto: ModifyApiKeyScopesReqDto,
+    ): ApiKeyResDto = modifyApiKeyScopesByIdService.execute(apiKeyId, reqDto)
+
     @Operation(summary = "API 키 조회", description = "현재 로그인한 사용자의 API 키를 조회합니다. API 키는 마스킹되어 반환됩니다.")
     @ApiResponses(
         value = [
@@ -171,7 +201,24 @@ class AuthController(
     @GetMapping("/api-keys/my")
     fun getApiKey(): ApiKeyResDto = queryCurrentAccountApiKeyService.execute()
 
-    @Operation(summary = "API 키 검색", description = "필터 조건에 맞는 API 키를 검색합니다. API 키는 마스킹되어 반환됩니다. (ADMIN, ROOT 권한 필요)")
+    @Operation(summary = "내 API 키 사용량 조회", description = "현재 분을 제외한 OpenAPI 요청 수와 오류율, 토큰 버킷의 최고 소진율을 조회합니다.")
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "사용량 조회 성공"),
+            ApiResponse(responseCode = "400", description = "지원하지 않는 기간", content = [Content()]),
+            ApiResponse(responseCode = "401", description = "인증 실패", content = [Content()]),
+            ApiResponse(responseCode = "404", description = "API 키를 찾을 수 없음", content = [Content()]),
+            ApiResponse(responseCode = "503", description = "사용량 조회 실패", content = [Content()]),
+        ],
+    )
+    @GetMapping("/api-keys/my/usage")
+    fun getApiKeyUsage(
+        @Parameter(description = "조회 기간", schema = Schema(allowableValues = ["24h", "7d", "30d"], defaultValue = "24h"))
+        @RequestParam(required = false)
+        period: String?,
+    ): ApiKeyUsageResDto = queryCurrentAccountApiKeyUsageService.execute(period ?: "24h")
+
+    @Operation(summary = "API 키 검색", description = "필터 조건에 맞는 API 키를 검색합니다. API 키는 마스킹되어 반환되며, 발급한 계정의 ID와 이메일이 포함됩니다. (ADMIN, ROOT 권한 필요)")
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "검색 성공"),

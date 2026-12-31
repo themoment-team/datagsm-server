@@ -40,13 +40,13 @@ class StudentJpaEntity {
     @field:Column(name = "id")
     var id: Long? = null
 
-    @field:Column(name = "name", nullable = false, length = 10)
+    @field:Column(name = "name", nullable = false, length = 30)
     lateinit var name: String
 
     @field:Embedded
     var studentNumber: StudentNumber? = null
 
-    @field:Column(name = "email", nullable = false, unique = true, length = 25)
+    @field:Column(name = "email", nullable = false, unique = true, length = 50)
     lateinit var email: String
 
     @field:Column(name = "major", nullable = true)

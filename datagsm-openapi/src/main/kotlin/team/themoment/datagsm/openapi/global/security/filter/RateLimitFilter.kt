@@ -13,6 +13,7 @@ import team.themoment.datagsm.openapi.global.security.authentication.ApiKeyAuthe
 import team.themoment.datagsm.openapi.global.security.service.RateLimitService
 import team.themoment.sdk.response.CommonApiResponse
 import tools.jackson.databind.ObjectMapper
+import kotlin.math.roundToInt
 
 class RateLimitFilter(
     private val rateLimitService: RateLimitService,
@@ -36,7 +37,13 @@ class RateLimitFilter(
         }
 
         val result = rateLimitService.tryConsumeAndReturnRemaining(apiKey)
-        response.setHeader("X-RateLimit-Limit", apiKey.rateLimitCapacity.toString())
+        val capacity = apiKey.rateLimitCapacity
+        if (result.rateLimitEnabled && capacity > 0) {
+            val remaining = result.remainingTokens.coerceIn(0L, capacity)
+            val peakBasisPoints = ((capacity - remaining).toDouble() / capacity * 10_000).roundToInt()
+            request.setAttribute(ApiKeyUsageTrackingFilter.PEAK_BASIS_POINTS_ATTRIBUTE, peakBasisPoints)
+        }
+        response.setHeader("X-RateLimit-Limit", capacity.toString())
         response.setHeader("X-RateLimit-Remaining", result.remainingTokens.toString())
 
         if (!result.consumed) {

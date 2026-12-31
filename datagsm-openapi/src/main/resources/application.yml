@@ -30,6 +30,11 @@ spring:
         dialect: org.hibernate.dialect.MySQLDialect
         default_batch_fetch_size: 100
     open-in-view: false
+  task:
+    scheduling:
+      pool:
+        # NEIS 동기화가 오래 걸려도 5초마다 실행하는 API 키 사용량 저장이 밀리지 않게 한다
+        size: 2
   cloud:
     discord:
       webhook:

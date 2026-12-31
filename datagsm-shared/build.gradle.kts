@@ -41,7 +41,7 @@ sourceSets {
 }
 
 dependencies {
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
+    api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
     // Response DTOs expose kotlinx.datetime.LocalDate in their public properties, so consumers
     // need it on the compile classpath.
     api("org.jetbrains.kotlinx:kotlinx-datetime:0.6.2")

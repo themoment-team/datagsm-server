@@ -101,6 +101,8 @@ class SearchApiKeyServiceTest :
                         result.totalPages shouldBe 1
                         result.totalElements shouldBe 2
                         result.apiKeys.size shouldBe 2
+                        result.apiKeys.map { it.accountId } shouldBe listOf(1L, 2L)
+                        result.apiKeys.map { it.accountEmail } shouldBe listOf("test1@gsm.hs.kr", "test2@gsm.hs.kr")
                         result.apiKeys[0].apiKey shouldBe "550e8400-****-****-****-********0000"
                         result.apiKeys[1].apiKey shouldBe "6ba7b810-****-****-****-********30c8"
                         result.apiKeys[0].apiKey shouldContain "****"
