@@ -7,7 +7,7 @@ data class ApiKeyResDto(
     @field:Schema(description = "API 키 ID", example = "1")
     val id: Long,
     @field:Schema(
-        description = "API 키 (생성·로테이션·권한 범위 또는 설명 변경에 따른 재발급 시 원본, 조회·변경 없는 갱신·관리자 만료일 연장 시 마스킹)",
+        description = "API 키 (생성·로테이션·권한 범위 또는 설명 변경에 따른 재발급 시 원본, 조회·변경 없는 갱신·관리자 만료일 연장·권한 범위 수정 시 마스킹)",
         example = "550e8400-e29b-41d4-a716-446655440000",
     )
     val apiKey: String,

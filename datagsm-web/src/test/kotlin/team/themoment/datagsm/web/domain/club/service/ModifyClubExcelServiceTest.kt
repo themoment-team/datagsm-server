@@ -56,6 +56,7 @@ class ModifyClubExcelServiceTest :
             applicationEventPublisher = mockk<ApplicationEventPublisher>()
             modifyClubExcelService = ModifyClubExcelServiceImpl(mockClubRepository, mockStudentRepository, applicationEventPublisher)
             justRun { applicationEventPublisher.publishEvent(capture(eventSlot)) }
+            every { mockClubRepository.findByNameNotIn(any()) } returns emptyList()
             every { mockStudentRepository.findByMajorClubIn(any()) } returns emptyList()
             every { mockStudentRepository.findByAutonomousClubIn(any()) } returns emptyList()
         }
@@ -149,6 +150,22 @@ class ModifyClubExcelServiceTest :
                         savedClubs[0].leader?.name shouldBe "김철수"
                         savedClubs[0].foundedYear shouldBe 2022
                         savedClubs[0].status shouldBe ClubStatus.ACTIVE
+                    }
+
+                    it("신규 동아리는 old가 빈 CLUB_UPDATED 이벤트로 발행되어야 한다") {
+                        every { mockClubRepository.saveAll(any<List<ClubJpaEntity>>()) } answers {
+                            firstArg<List<ClubJpaEntity>>().onEach { it.id = 1L }
+                        }
+
+                        modifyClubExcelService.execute(file)
+
+                        eventSlot.captured.eventType shouldBe EventType.CLUB_UPDATED
+                        val data = eventSlot.captured.data as EventChangedData
+                        data.old
+                            .single()
+                            .obj
+                            .shouldBeInstanceOf<EmptyEventObject>()
+                        (data.new.single().obj as ClubEventObject).name shouldBe "SW개발동아리"
                     }
                 }
 
@@ -754,6 +771,15 @@ class ModifyClubExcelServiceTest :
                             status = ClubStatus.ACTIVE
                         }
 
+                    val existingClub =
+                        ClubJpaEntity().apply {
+                            id = 100L
+                            name = "SW개발동아리"
+                            type = ClubType.MAJOR_CLUB
+                            foundedYear = 2021
+                            status = ClubStatus.ACTIVE
+                        }
+
                     val leader1 =
                         StudentJpaEntity().apply {
                             id = 1L
@@ -765,7 +791,7 @@ class ModifyClubExcelServiceTest :
                         }
 
                     beforeEach {
-                        every { mockClubRepository.findAllByNameIn(any()) } returns emptyList()
+                        every { mockClubRepository.findAllByNameIn(any()) } returns listOf(existingClub)
                         every {
                             mockStudentRepository
                                 .findByStudentNumberStudentGradeAndStudentNumberStudentClassAndStudentNumberStudentNumberAndName(
@@ -775,13 +801,13 @@ class ModifyClubExcelServiceTest :
                                     any(),
                                 )
                         } returns leader1
-                        every { mockClubRepository.saveAll(any<List<ClubJpaEntity>>()) } returns emptyList()
+                        every { mockClubRepository.saveAll(any<List<ClubJpaEntity>>()) } returns listOf(existingClub)
                         every { mockClubRepository.findByNameNotIn(any()) } returns listOf(orphanClub)
                         every { mockStudentRepository.bulkClearClubReferences(any()) } just Runs
                         every { mockClubRepository.deleteAllInBatch(any<Iterable<ClubJpaEntity>>()) } just Runs
                     }
 
-                    it("DB에만 있는 동아리를 삭제해야 한다") {
+                    it("DB에만 있는 동아리를 삭제하고 수정과 삭제를 하나의 CLUB_UPDATED 이벤트로 발행해야 한다") {
                         modifyClubExcelService.execute(file)
 
                         verify(exactly = 1) {
@@ -796,82 +822,91 @@ class ModifyClubExcelServiceTest :
                                 },
                             )
                         }
+
+                        verify(exactly = 1) { applicationEventPublisher.publishEvent(any<EventDispatchRequested>()) }
+                        val data = eventSlot.captured.data as EventChangedData
+                        data.old.map { it.index } shouldBe listOf(0, 1)
+                        data.new.map { it.index } shouldBe listOf(0, 1)
+
+                        (data.old[0].obj as ClubEventObject).foundedYear shouldBe 2021
+                        (data.new[0].obj as ClubEventObject).foundedYear shouldBe 2022
+
+                        (data.old[1].obj as ClubEventObject).name shouldBe "삭제될동아리"
+                        data.new[1].obj.shouldBeInstanceOf<EmptyEventObject>()
                     }
                 }
 
                 context("신규 동아리와 삭제 대상 동아리가 함께 있을 때") {
-                    val excelBytes = createValidExcelFile()
                     val file =
                         MockMultipartFile(
                             "file",
                             "clubs.xlsx",
                             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                            excelBytes,
+                            createValidExcelFile(),
                         )
 
-                    val leader =
-                        StudentJpaEntity().apply {
-                            id = 10L
-                            name = "김철수"
-                            studentNumber = StudentNumber(2, 4, 4)
-                            email = "kim@gsm.hs.kr"
-                            major = Major.SW_DEVELOPMENT
-                            sex = Sex.MAN
-                        }
-                    val savedClub =
-                        ClubJpaEntity().apply {
-                            id = 1L
-                            name = "SW개발동아리"
-                            type = ClubType.MAJOR_CLUB
-                            foundedYear = 2022
-                            status = ClubStatus.ACTIVE
-                        }
-                    val orphanClub =
+                    val renamedClub =
                         ClubJpaEntity().apply {
                             id = 999L
-                            name = "사라진동아리"
-                            type = ClubType.AUTONOMOUS_CLUB
-                            foundedYear = 2020
+                            name = "변경전동아리"
+                            type = ClubType.MAJOR_CLUB
+                            foundedYear = 2022
                             status = ClubStatus.ACTIVE
                         }
 
                     beforeEach {
                         every { mockClubRepository.findAllByNameIn(any()) } returns emptyList()
-                        every {
-                            mockStudentRepository
-                                .findByStudentNumberStudentGradeAndStudentNumberStudentClassAndStudentNumberStudentNumberAndName(
-                                    2,
-                                    4,
-                                    4,
-                                    "김철수",
-                                )
-                        } returns leader
-                        every { mockClubRepository.saveAll(any<List<ClubJpaEntity>>()) } returns listOf(savedClub)
-                        every { mockClubRepository.findByNameNotIn(any()) } returns listOf(orphanClub)
-                        justRun { mockStudentRepository.bulkClearClubReferences(any()) }
-                        justRun { mockClubRepository.deleteAllInBatch(any<Iterable<ClubJpaEntity>>()) }
+                        every { mockClubRepository.findByNameNotIn(any()) } returns listOf(renamedClub)
                     }
 
-                    it("신규 생성과 삭제가 하나의 CLUB_UPDATED 이벤트로 발행되어야 한다") {
-                        modifyClubExcelService.execute(file)
+                    it("이름 변경일 수 있으므로 거부하고 아무것도 수정하지 않아야 한다") {
+                        val exception =
+                            shouldThrow<ExpectedException> {
+                                modifyClubExcelService.execute(file)
+                            }
 
-                        verify(exactly = 1) {
-                            applicationEventPublisher.publishEvent(
-                                match<EventDispatchRequested> { it.eventType == EventType.CLUB_UPDATED },
+                        exception.message shouldBe
+                            "동아리 추가와 삭제는 한 번에 할 수 없습니다. 동아리 이름은 동아리 수정 기능에서 변경해 주세요."
+                        exception.statusCode shouldBe HttpStatus.BAD_REQUEST
+                        verify(exactly = 0) { mockClubRepository.saveAll(any<List<ClubJpaEntity>>()) }
+                        verify(exactly = 0) { mockStudentRepository.bulkClearClubReferences(any()) }
+                        verify(exactly = 0) { mockClubRepository.deleteAllInBatch(any<Iterable<ClubJpaEntity>>()) }
+                        verify(exactly = 0) { applicationEventPublisher.publishEvent(any<EventDispatchRequested>()) }
+                    }
+                }
+
+                context("동아리 이름의 대소문자만 바뀌었을 때") {
+                    val file =
+                        MockMultipartFile(
+                            "file",
+                            "clubs.xlsx",
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            createValidExcelFile(),
+                        )
+
+                    beforeEach {
+                        // DB는 대소문자를 구분하지 않아 이름이 다른 기존 동아리도 함께 조회된다
+                        every { mockClubRepository.findAllByNameIn(any()) } returns
+                            listOf(
+                                ClubJpaEntity().apply {
+                                    id = 100L
+                                    name = "sw개발동아리"
+                                    type = ClubType.MAJOR_CLUB
+                                    foundedYear = 2022
+                                    status = ClubStatus.ACTIVE
+                                },
                             )
-                        }
+                    }
 
-                        val data = eventSlot.captured.data as EventChangedData
-                        data.old.size shouldBe 2
-                        data.new.size shouldBe 2
-                        data.old.map { it.index } shouldBe listOf(0, 1)
-                        data.new.map { it.index } shouldBe listOf(0, 1)
+                    it("이름 변경으로 보고 거부해야 한다") {
+                        val exception =
+                            shouldThrow<ExpectedException> {
+                                modifyClubExcelService.execute(file)
+                            }
 
-                        data.old[0].obj.shouldBeInstanceOf<EmptyEventObject>()
-                        (data.new[0].obj as ClubEventObject).name shouldBe "SW개발동아리"
-
-                        (data.old[1].obj as ClubEventObject).name shouldBe "사라진동아리"
-                        data.new[1].obj.shouldBeInstanceOf<EmptyEventObject>()
+                        exception.message shouldBe
+                            "동아리 추가와 삭제는 한 번에 할 수 없습니다. 동아리 이름은 동아리 수정 기능에서 변경해 주세요."
+                        verify(exactly = 0) { mockClubRepository.saveAll(any<List<ClubJpaEntity>>()) }
                     }
                 }
             }

@@ -170,8 +170,8 @@ class StudentController(
     @Operation(
         summary = "학생 정보 엑셀 업로드",
         description =
-            "기존 학생만 수정하며 신규 학생은 생성하지 않습니다. DB에서 학번이 있는 학생과 엑셀의 학번 집합이 정확히 일치해야 합니다. 전공(specialty)과 " +
-                "GitHub 아이디는 변경하지 않습니다. (ADMIN, ROOT 권한 필요)",
+            "기존 학생만 수정하며 신규 학생은 생성하지 않습니다. DB에서 학번이 있는 학생과 엑셀의 학번 집합이 정확히 일치해야 하며, " +
+                "각 학번의 이메일도 DB와 같아야 합니다. 학번, 이메일, 전공(specialty), GitHub 아이디는 변경하지 않습니다. (ADMIN, ROOT 권한 필요)",
     )
     @ApiResponses(
         value = [
@@ -181,7 +181,7 @@ class StudentController(
             ApiResponse(responseCode = "415", description = "확장자가 xlsx 또는 xls가 아닌 파일", content = [Content()]),
             ApiResponse(
                 responseCode = "400",
-                description = "시트·셀 형식 오류, 학번·이메일 중복, 학번 집합 불일치, 존재하지 않는 동아리 또는 졸업생·자퇴생으로의 소속 변경",
+                description = "시트·셀 형식 오류, 학번·이메일 중복, 학번 집합 또는 이메일 불일치, 존재하지 않는 동아리 또는 졸업생·자퇴생으로의 소속 변경",
                 content = [Content()],
             ),
         ],

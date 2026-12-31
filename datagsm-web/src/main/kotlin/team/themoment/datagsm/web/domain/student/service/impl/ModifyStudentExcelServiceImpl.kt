@@ -35,7 +35,7 @@ class ModifyStudentExcelServiceImpl(
     private val clubJpaRepository: ClubJpaRepository,
     private val applicationEventPublisher: ApplicationEventPublisher,
 ) : ModifyStudentExcelService {
-    private val dataFormatter = DataFormatter()
+    private val dataFormatter = DataFormatter().apply { setUseCachedValuesForFormulaCells(true) }
 
     @Transactional
     override fun execute(file: MultipartFile): CommonApiResponse<Nothing> {
@@ -53,6 +53,13 @@ class ModifyStudentExcelServiceImpl(
                 "엑셀 내 모든 학번이 비어있습니다.",
                 HttpStatus.BAD_REQUEST,
             )
+        }
+
+        if (excelData.any { it.name.length > 30 }) {
+            throw ExpectedException("학생 이름은 30자를 넘을 수 없습니다.", HttpStatus.BAD_REQUEST)
+        }
+        if (excelData.any { it.email.length > 50 }) {
+            throw ExpectedException("이메일은 50자를 넘을 수 없습니다.", HttpStatus.BAD_REQUEST)
         }
 
         val duplicatesStudentNumber =
@@ -101,6 +108,14 @@ class ModifyStudentExcelServiceImpl(
         if (extraInDb.isNotEmpty()) {
             throw ExpectedException(
                 "엑셀 파일에 존재하지 않는 학번이 있습니다.",
+                HttpStatus.BAD_REQUEST,
+            )
+        }
+
+        // 학번은 해마다 다른 학생에게 넘어가므로, 이메일까지 같아야 같은 학생으로 보고 덮어쓴다
+        if (excelData.any { dto -> dto.number?.let { existingStudents.getValue(it).email } != dto.email }) {
+            throw ExpectedException(
+                "학번과 이메일이 등록된 학생 정보와 일치하지 않습니다. 학번과 이메일은 엑셀로 변경할 수 없습니다.",
                 HttpStatus.BAD_REQUEST,
             )
         }
@@ -161,20 +176,10 @@ class ModifyStudentExcelServiceImpl(
 
         studentJpaRepository.bulkUpdateStudentFields(bulkUpdates)
 
-        val emailUpdates =
-            excelData
-                .mapNotNull { dto ->
-                    dto.number?.let { number ->
-                        existingStudents[number]?.id?.let { id -> id to dto.email }
-                    }
-                }.toMap()
-        studentJpaRepository.bulkUpdateEmails(emailUpdates)
-
         val newObjects =
             bulkUpdates.mapIndexed { index, update ->
                 oldObjects[index].copy(
                     name = update.name,
-                    email = emailUpdates.getValue(update.id),
                     sex = update.sex.name,
                     major = update.major?.name,
                     role = update.role.name,

@@ -65,10 +65,19 @@ class ModifyClubExcelServiceImpl(
             )
         }
 
-        val existingClubs =
-            clubJpaRepository
-                .findAllByNameIn(clubInfos.map { it.clubName })
-                .associateBy { it.name }
+        val excelClubNames = clubInfos.map { it.clubName }
+        val existingClubs = clubJpaRepository.findAllByNameIn(excelClubNames).associateBy { it.name }
+        val orphanClubs = clubJpaRepository.findByNameNotIn(excelClubNames)
+
+        // 이름 변경은 추가와 삭제가 함께 일어난 것과 구분할 수 없어, 부원 소속이 사라지지 않도록 둘 다 막는다
+        // DB는 이름의 대소문자를 구분하지 않으므로, 대소문자만 바뀐 동아리는 orphanClubs가 아니라 existingClubs에 담긴다
+        val hasMissingClub = orphanClubs.isNotEmpty() || existingClubs.keys.any { it !in excelClubNames }
+        if (hasMissingClub && excelClubNames.any { it !in existingClubs }) {
+            throw ExpectedException(
+                "동아리 추가와 삭제는 한 번에 할 수 없습니다. 동아리 이름은 동아리 수정 기능에서 변경해 주세요.",
+                HttpStatus.BAD_REQUEST,
+            )
+        }
 
         val oldObjectByName = snapshotClubs(existingClubs.values.toList()).associateBy { it.name }
 
@@ -98,8 +107,6 @@ class ModifyClubExcelServiceImpl(
 
         val savedClubs = clubJpaRepository.saveAll(clubsToSave)
 
-        val excelClubNames = clubInfos.map { it.clubName }
-        val orphanClubs = clubJpaRepository.findByNameNotIn(excelClubNames)
         val deletedObjects = snapshotClubs(orphanClubs)
         if (orphanClubs.isNotEmpty()) {
             studentJpaRepository.bulkClearClubReferences(orphanClubs)
