@@ -17,6 +17,10 @@ import team.themoment.datagsm.common.domain.project.dto.request.RejectProjectReq
 import team.themoment.datagsm.common.domain.project.entity.ProjectDeletionRequestJpaEntity
 import team.themoment.datagsm.common.domain.project.entity.constant.ProjectRequestStatus
 import team.themoment.datagsm.common.domain.project.repository.ProjectDeletionRequestJpaRepository
+import team.themoment.datagsm.common.domain.student.dto.internal.ParticipantInfoDto
+import team.themoment.datagsm.common.domain.student.entity.constant.Major
+import team.themoment.datagsm.common.domain.student.entity.constant.Sex
+import team.themoment.datagsm.common.domain.student.repository.StudentJpaRepository
 import team.themoment.datagsm.web.domain.project.service.impl.ReviewProjectDeletionRequestServiceImpl
 import team.themoment.sdk.exception.ExpectedException
 
@@ -24,12 +28,15 @@ class ReviewProjectDeletionRequestServiceTest :
     DescribeSpec({
         val requestRepository = mockk<ProjectDeletionRequestJpaRepository>()
         val deleteProjectService = mockk<DeleteProjectService>()
-        val service = ReviewProjectDeletionRequestServiceImpl(requestRepository, deleteProjectService)
+        val studentRepository = mockk<StudentJpaRepository>()
+        val service = ReviewProjectDeletionRequestServiceImpl(requestRepository, deleteProjectService, studentRepository)
+        val requester = ParticipantInfoDto(11L, "신청자", "s24011@gsm.hs.kr", 2111, Major.SW_DEVELOPMENT, Sex.MAN)
         lateinit var request: ProjectDeletionRequestJpaEntity
         val rejectReq = RejectProjectRequestReqDto("유지 중인 프로젝트입니다.")
 
         beforeEach {
-            clearMocks(requestRepository, deleteProjectService)
+            clearMocks(requestRepository, deleteProjectService, studentRepository)
+            every { studentRepository.findParticipantInfosByIdIn(listOf(11L)) } returns listOf(requester)
             request = spyk(ProjectDeletionRequestJpaEntity(1L, "테스트 프로젝트", 11L))
             every { request.id } returns 21L
             every { requestRepository.findByIdForUpdate(21L) } returns request
@@ -47,6 +54,7 @@ class ReviewProjectDeletionRequestServiceTest :
                     // Then
                     verify(exactly = 1) { deleteProjectService.execute(1L, 21L) }
                     result.projectId shouldBe 1L
+                    result.requestedBy shouldBe requester
                     result.requestStatus shouldBe ProjectRequestStatus.ACCEPTED
                     result.processedAt.shouldNotBeNull()
                     request.pendingProjectId shouldBe null
@@ -91,6 +99,7 @@ class ReviewProjectDeletionRequestServiceTest :
                     // Then
                     result.requestStatus shouldBe ProjectRequestStatus.REJECTED
                     result.rejectReason shouldBe reason
+                    result.requestedBy shouldBe requester
                     result.processedAt.shouldNotBeNull()
                     request.pendingProjectId shouldBe null
                     verify { deleteProjectService wasNot Called }

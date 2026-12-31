@@ -19,8 +19,13 @@ import team.themoment.datagsm.common.domain.project.entity.ProjectJpaEntity
 import team.themoment.datagsm.common.domain.project.entity.constant.ProjectRequestStatus
 import team.themoment.datagsm.common.domain.project.repository.ProjectDeletionRequestJpaRepository
 import team.themoment.datagsm.common.domain.project.repository.ProjectJpaRepository
+import team.themoment.datagsm.common.domain.student.dto.internal.ParticipantInfoDto
 import team.themoment.datagsm.common.domain.student.entity.StudentJpaEntity
+import team.themoment.datagsm.common.domain.student.entity.StudentNumber
+import team.themoment.datagsm.common.domain.student.entity.constant.Major
+import team.themoment.datagsm.common.domain.student.entity.constant.Sex
 import team.themoment.datagsm.common.global.common.discord.request.AdminReviewRequested
+import team.themoment.datagsm.web.domain.project.mapper.ProjectEditRequestMapper
 import team.themoment.datagsm.web.domain.project.service.impl.ApplyProjectDeletionServiceImpl
 import team.themoment.datagsm.web.domain.project.service.impl.TransferProjectDeletionPermissionServiceImpl
 import team.themoment.datagsm.web.global.security.provider.CurrentUserProvider
@@ -32,18 +37,31 @@ class ApplyProjectDeletionServiceTest :
         val requestRepository = mockk<ProjectDeletionRequestJpaRepository>()
         val currentUserProvider = mockk<CurrentUserProvider>()
         val eventPublisher = mockk<ApplicationEventPublisher>(relaxUnitFun = true)
-        val service = ApplyProjectDeletionServiceImpl(projectRepository, requestRepository, currentUserProvider, eventPublisher)
+        val service =
+            ApplyProjectDeletionServiceImpl(
+                projectRepository,
+                requestRepository,
+                ProjectEditRequestMapper(mockk()),
+                currentUserProvider,
+                eventPublisher,
+            )
         val transferService = TransferProjectDeletionPermissionServiceImpl(projectRepository, requestRepository, currentUserProvider)
 
         val owner =
             StudentJpaEntity().apply {
                 id = 11L
                 name = "최초 신청자"
+                email = "s24011@gsm.hs.kr"
+                studentNumber = StudentNumber(2, 1, 11)
+                major = Major.SW_DEVELOPMENT
+                sex = Sex.MAN
             }
         val participant =
             StudentJpaEntity().apply {
                 id = 12L
                 name = "프로젝트 참여자"
+                email = "s24012@gsm.hs.kr"
+                sex = Sex.WOMAN
             }
         val project =
             ProjectJpaEntity().apply {
@@ -94,6 +112,8 @@ class ApplyProjectDeletionServiceTest :
                     result.projectId shouldBe 1L
                     result.projectName shouldBe project.name
                     result.requestedById shouldBe owner.id
+                    result.requestedBy shouldBe
+                        ParticipantInfoDto(11L, "최초 신청자", "s24011@gsm.hs.kr", 2111, Major.SW_DEVELOPMENT, Sex.MAN)
                     result.requestStatus shouldBe ProjectRequestStatus.PENDING
                     savedRequest.captured.pendingProjectId shouldBe 1L
                     verify(exactly = 0) { projectRepository.delete(any()) }
