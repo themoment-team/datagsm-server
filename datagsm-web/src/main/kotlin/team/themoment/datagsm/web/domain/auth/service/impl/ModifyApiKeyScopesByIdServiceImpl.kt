@@ -37,10 +37,10 @@ class ModifyApiKeyScopesByIdServiceImpl(
         val invalidScopes = reqDto.scopes - validScopes
         if (invalidScopes.isNotEmpty()) {
             logger().warn(
-                "Rejected API key scope modification for apiKeyId {} by accountId {} invalidScopes {}",
+                "Rejected API key scope modification for apiKeyId {} by accountId {} invalidScopeCount {}",
                 apiKeyId,
                 actorId,
-                invalidScopes.joinToString(","),
+                invalidScopes.size,
             )
             throw ExpectedException("API 키를 발급한 계정에 허용되지 않는 권한 범위입니다.", HttpStatus.BAD_REQUEST)
         }

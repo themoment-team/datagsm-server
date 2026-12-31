@@ -48,10 +48,10 @@ class ModifyCurrentAccountApiKeyServiceImpl(
         val invalidScopes = reqDto.scopes.filter { it !in validScopes }
         if (invalidScopes.isNotEmpty()) {
             logger().warn(
-                "Invalid scopes attempted by user {} isAdmin {} invalidScopes {}",
+                "Invalid scopes attempted by user {} isAdmin {} invalidScopeCount {}",
                 account.email,
                 isAdmin,
-                invalidScopes.joinToString(", "),
+                invalidScopes.size,
             )
             throw ExpectedException(
                 "요청한 권한 범위가 유효하지 않습니다.",
