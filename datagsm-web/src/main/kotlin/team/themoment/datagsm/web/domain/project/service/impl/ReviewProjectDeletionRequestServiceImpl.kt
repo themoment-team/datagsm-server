@@ -8,6 +8,7 @@ import team.themoment.datagsm.common.domain.project.dto.response.ProjectDeletion
 import team.themoment.datagsm.common.domain.project.entity.ProjectDeletionRequestJpaEntity
 import team.themoment.datagsm.common.domain.project.entity.constant.ProjectRequestStatus
 import team.themoment.datagsm.common.domain.project.repository.ProjectDeletionRequestJpaRepository
+import team.themoment.datagsm.common.domain.student.repository.StudentJpaRepository
 import team.themoment.datagsm.web.domain.project.mapper.toResDto
 import team.themoment.datagsm.web.domain.project.service.DeleteProjectService
 import team.themoment.datagsm.web.domain.project.service.ReviewProjectDeletionRequestService
@@ -17,13 +18,14 @@ import team.themoment.sdk.exception.ExpectedException
 class ReviewProjectDeletionRequestServiceImpl(
     private val projectDeletionRequestJpaRepository: ProjectDeletionRequestJpaRepository,
     private val deleteProjectService: DeleteProjectService,
+    private val studentJpaRepository: StudentJpaRepository,
 ) : ReviewProjectDeletionRequestService {
     @Transactional
     override fun accept(requestId: Long): ProjectDeletionRequestResDto {
         val request = getPendingRequestForUpdate(requestId)
         deleteProjectService.execute(request.projectId, requestId)
         request.accept()
-        return request.toResDto()
+        return toResDto(request)
     }
 
     @Transactional
@@ -33,8 +35,11 @@ class ReviewProjectDeletionRequestServiceImpl(
     ): ProjectDeletionRequestResDto {
         val request = getPendingRequestForUpdate(requestId)
         request.reject(reqDto.reason)
-        return request.toResDto()
+        return toResDto(request)
     }
+
+    private fun toResDto(request: ProjectDeletionRequestJpaEntity): ProjectDeletionRequestResDto =
+        request.toResDto(studentJpaRepository.findParticipantInfosByIdIn(listOf(request.requestedById)).firstOrNull())
 
     private fun getPendingRequestForUpdate(requestId: Long): ProjectDeletionRequestJpaEntity {
         val request =

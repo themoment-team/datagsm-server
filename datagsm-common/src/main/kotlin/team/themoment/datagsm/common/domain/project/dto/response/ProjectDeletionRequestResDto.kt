@@ -2,6 +2,7 @@ package team.themoment.datagsm.common.domain.project.dto.response
 
 import io.swagger.v3.oas.annotations.media.Schema
 import team.themoment.datagsm.common.domain.project.entity.constant.ProjectRequestStatus
+import team.themoment.datagsm.common.domain.student.dto.internal.ParticipantInfoDto
 import team.themoment.datagsm.ksp.annotation.SdkExport
 import java.time.LocalDateTime
 
@@ -15,6 +16,8 @@ data class ProjectDeletionRequestResDto(
     val projectName: String,
     @field:Schema(description = "신청한 학생 ID")
     val requestedById: Long,
+    @field:Schema(description = "신청자 정보 (학생 정보가 삭제되었으면 null)", nullable = true)
+    val requestedBy: ParticipantInfoDto?,
     @field:Schema(description = "삭제 신청 상태")
     val requestStatus: ProjectRequestStatus,
     @field:Schema(description = "신청 시각")

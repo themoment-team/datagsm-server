@@ -9,6 +9,7 @@ import team.themoment.datagsm.common.domain.project.entity.ProjectDeletionReques
 import team.themoment.datagsm.common.domain.project.repository.ProjectDeletionRequestJpaRepository
 import team.themoment.datagsm.common.domain.project.repository.ProjectJpaRepository
 import team.themoment.datagsm.common.global.common.discord.request.AdminReviewRequested
+import team.themoment.datagsm.web.domain.project.mapper.ProjectEditRequestMapper
 import team.themoment.datagsm.web.domain.project.mapper.toResDto
 import team.themoment.datagsm.web.domain.project.service.ApplyProjectDeletionService
 import team.themoment.datagsm.web.global.security.provider.CurrentUserProvider
@@ -18,6 +19,7 @@ import team.themoment.sdk.exception.ExpectedException
 class ApplyProjectDeletionServiceImpl(
     private val projectJpaRepository: ProjectJpaRepository,
     private val projectDeletionRequestJpaRepository: ProjectDeletionRequestJpaRepository,
+    private val projectEditRequestMapper: ProjectEditRequestMapper,
     private val currentUserProvider: CurrentUserProvider,
     private val eventPublisher: ApplicationEventPublisher,
 ) : ApplyProjectDeletionService {
@@ -39,7 +41,10 @@ class ApplyProjectDeletionServiceImpl(
         }
 
         val request = ProjectDeletionRequestJpaEntity(projectId, project.name, studentId)
-        val response = projectDeletionRequestJpaRepository.save(request).toResDto()
+        val response =
+            projectDeletionRequestJpaRepository
+                .save(request)
+                .toResDto(projectEditRequestMapper.toParticipantInfo(student))
         eventPublisher.publishEvent(
             AdminReviewRequested.Project(
                 type = AdminReviewRequested.Project.Type.DELETION,
