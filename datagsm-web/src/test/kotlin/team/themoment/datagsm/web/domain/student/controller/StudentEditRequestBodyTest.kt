@@ -34,6 +34,8 @@ class StudentEditRequestBodyTest :
                         """{"fields":["STUDENT_NUMBER"],"studentNumber":1102}""" to "지원하지 않는 변경 항목입니다.",
                         """{"fields":["MAJOR_CLUB"],"majorClubId":1.5}""" to "동아리 ID는 양의 정수로 입력해야 합니다.",
                         """{"fields":[]}""" to "변경할 항목을 선택해야 합니다.",
+                        """{"fields":[{}]}""" to "지원하지 않는 변경 항목입니다.",
+                        """{"fields":[[]]}""" to "지원하지 않는 변경 항목입니다.",
                         """{"fields":["DORMITORY_ROOM_NUMBER"],"dormitoryRoomNumber":519}""" to "기숙사 호실은 201부터 518까지 입력해야 합니다.",
                     ).forEach { (body, message) ->
                         it("400 응답에 검증 사유를 담는다 $body") {

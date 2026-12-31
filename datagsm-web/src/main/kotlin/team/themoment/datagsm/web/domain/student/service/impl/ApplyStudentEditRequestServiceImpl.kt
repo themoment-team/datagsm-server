@@ -73,7 +73,7 @@ class ApplyStudentEditRequestServiceImpl(
         }
         val fields =
             selected.mapTo(mutableSetOf()) { node ->
-                StudentEditField.entries.find { it.name == node.asString() }
+                StudentEditField.entries.find { node.isString && it.name == node.asString() }
                     ?: throw ExpectedException("지원하지 않는 변경 항목입니다.", HttpStatus.BAD_REQUEST)
             }
         // 명시적인 null만 소속 해제로 처리한다.
