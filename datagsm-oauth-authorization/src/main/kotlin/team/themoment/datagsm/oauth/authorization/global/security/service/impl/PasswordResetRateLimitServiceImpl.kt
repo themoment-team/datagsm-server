@@ -41,8 +41,12 @@ class PasswordResetRateLimitServiceImpl(
             PasswordResetRateLimitType.SIGNUP_SEND_EMAIL -> passwordResetRateLimitEnvironment.signupSend
             PasswordResetRateLimitType.SIGNUP_CHECK_CODE -> passwordResetRateLimitEnvironment.signupCheck
             PasswordResetRateLimitType.LOGIN -> passwordResetRateLimitEnvironment.login
-            PasswordResetRateLimitType.MFA_SEND -> passwordResetRateLimitEnvironment.mfaSend
-            PasswordResetRateLimitType.MFA_VERIFY -> passwordResetRateLimitEnvironment.mfaVerify
+            PasswordResetRateLimitType.MFA_SEND,
+            PasswordResetRateLimitType.MFA_LOGIN_SEND,
+            -> passwordResetRateLimitEnvironment.mfaSend
+            PasswordResetRateLimitType.MFA_VERIFY,
+            PasswordResetRateLimitType.MFA_LOGIN_VERIFY,
+            -> passwordResetRateLimitEnvironment.mfaVerify
         }
 
     // 실패한 시도만 세야 하는 한도에서, 성공으로 판명된 시도의 차감을 되돌린다.
