@@ -21,7 +21,6 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.multipart.MultipartFile
-import team.themoment.datagsm.common.domain.student.dto.request.BatchOperationReqDto
 import team.themoment.datagsm.common.domain.student.dto.request.CreateStudentReqDto
 import team.themoment.datagsm.common.domain.student.dto.request.QueryStudentReqDto
 import team.themoment.datagsm.common.domain.student.dto.request.RequestStudentDataEditReqDto
@@ -33,7 +32,6 @@ import team.themoment.datagsm.common.domain.student.dto.response.StudentListResD
 import team.themoment.datagsm.common.domain.student.dto.response.StudentResDto
 import team.themoment.datagsm.web.domain.student.dto.request.UpdateMyGithubIdReqDto
 import team.themoment.datagsm.web.domain.student.dto.request.UpdateMySpecialtyReqDto
-import team.themoment.datagsm.web.domain.student.service.BatchOperationService
 import team.themoment.datagsm.web.domain.student.service.CreateStudentExcelService
 import team.themoment.datagsm.web.domain.student.service.CreateStudentService
 import team.themoment.datagsm.web.domain.student.service.GraduateStudentService
@@ -62,7 +60,6 @@ class StudentController(
     private val graduateThirdGradeStudentsService: GraduateThirdGradeStudentsService,
     private val withdrawStudentService: WithdrawStudentService,
     private val modifyStudentStatusService: ModifyStudentStatusService,
-    private val batchOperationService: BatchOperationService,
     private val modifyMySpecialtyService: ModifyMySpecialtyService,
     private val modifyMyGithubIdService: ModifyMyGithubIdService,
     private val requestStudentDataEditService: RequestStudentDataEditService,
@@ -184,7 +181,11 @@ class StudentController(
             ApiResponse(responseCode = "200", description = "업로드 성공"),
             ApiResponse(responseCode = "403", description = "ADMIN, ROOT 권한이 없음", content = [Content()]),
             ApiResponse(responseCode = "415", description = "확장자가 xlsx 또는 xls가 아닌 파일", content = [Content()]),
-            ApiResponse(responseCode = "400", description = "시트·셀 형식 오류, 학번·이메일 중복, 학번 집합 불일치 또는 존재하지 않는 동아리", content = [Content()]),
+            ApiResponse(
+                responseCode = "400",
+                description = "시트·셀 형식 오류, 학번·이메일 중복, 학번 집합 불일치, 존재하지 않는 동아리 또는 졸업생·자퇴생으로의 소속 변경",
+                content = [Content()],
+            ),
         ],
     )
     @RequireMfa
@@ -194,7 +195,8 @@ class StudentController(
             description =
                 "xlsx/xls 파일. 시트는 순서대로 1학년·2학년·3학년이며 첫 행은 헤더입니다. 열 순서는 " +
                     "학생명·학번·이메일·학과·전공동아리·창체동아리·호실·소속·성별입니다. 학과는 SW개발과/스마트IoT과/인공지능과, 소속은 " +
-                    "일반학생/기숙사자치위원회/학생회/졸업생/자퇴생, 성별은 남자/여자입니다. 동아리와 호실은 비울 수 있습니다.",
+                    "일반학생/기숙사자치위원회/학생회, 성별은 남자/여자입니다. 이미 졸업생/자퇴생인 학생은 해당 소속을 그대로 둘 수 있지만 " +
+                    "새로 변경할 수는 없습니다. 동아리와 호실은 비울 수 있고, 학과는 자퇴생만 비울 수 있습니다.",
         )
         @RequestParam("file") file: MultipartFile,
     ) = modifyStudentExcelService.execute(file)
@@ -221,7 +223,7 @@ class StudentController(
 
     @Operation(
         summary = "모든 3학년 학생 졸업 처리",
-        description = "모든 3학년 학생을 졸업생으로 전환하고 학과·전공(specialty)·학번·기숙사·소속 동아리를 초기화합니다. 동아리 대표 지정은 해제하지 않습니다. (ADMIN, ROOT 권한 필요)",
+        description = "모든 3학년 학생을 졸업생으로 전환하고 학과·전공(specialty)·학번·기숙사·소속 동아리를 초기화하며 동아리 대표 지정도 해제합니다. (ADMIN, ROOT 권한 필요)",
     )
     @ApiResponses(
         value = [
@@ -257,8 +259,8 @@ class StudentController(
     @Operation(
         summary = "학생 상태 변경",
         description =
-            "학생 역할을 변경합니다. GRADUATE/WITHDRAWN이면 학과·학번·기숙사·소속 동아리를 초기화하고 동아리 대표를 해제하되 " +
-                "전공(specialty)은 유지합니다. 재학생 역할로 변경할 때는 역할만 바뀝니다. (ADMIN, ROOT 권한 필요)",
+            "학생 역할을 변경합니다. GRADUATE/WITHDRAWN이면 학과·전공(specialty)·학번·기숙사·소속 동아리를 초기화하고 " +
+                "동아리 대표 지정도 해제합니다. 재학생 역할로 변경할 때는 역할만 바뀝니다. (ADMIN, ROOT 권한 필요)",
     )
     @ApiResponses(
         value = [
@@ -277,26 +279,6 @@ class StudentController(
     ) {
         modifyStudentStatusService.execute(studentId, reqDto)
     }
-
-    @Operation(
-        summary = "학생 일괄 작업",
-        description =
-            "GRADUATE 작업만 지원하며 filter 또는 grade를 생략하면 3학년을 처리합니다. 학과·학번·기숙사·소속 동아리를 초기화하지만 " +
-                "전공(specialty)과 동아리 대표 지정은 유지합니다. 학년 범위 검증은 없습니다. (ADMIN, ROOT 권한 필요)",
-    )
-    @ApiResponses(
-        value = [
-            ApiResponse(responseCode = "401", description = "인증 정보가 없거나 유효하지 않음", content = [Content()]),
-            ApiResponse(responseCode = "200", description = "일괄 작업 성공"),
-            ApiResponse(responseCode = "403", description = "ADMIN, ROOT 권한이 없음", content = [Content()]),
-            ApiResponse(responseCode = "400", description = "잘못된 요청", content = [Content()]),
-        ],
-    )
-    @RequireMfa
-    @PostMapping("/batch-operations")
-    fun batchOperation(
-        @RequestBody @Valid reqDto: BatchOperationReqDto,
-    ): GraduateStudentResDto = batchOperationService.execute(reqDto)
 
     @Operation(summary = "내 전공 수정", description = "로그인한 학생 본인의 전공을 수정합니다.")
     @ApiResponses(
@@ -336,14 +318,14 @@ class StudentController(
         summary = "학생 정보 수정 요청 등록",
         description =
             "선택한 학생에게 정보 수정 요청을 등록하고 요청 필드를 즉시 초기화합니다. 커밋 후 비동기로 대상 학생 계정의 SSO 세션과 refresh token을 " +
-                "폐기합니다. 이미 발급된 access token은 만료까지 유효합니다. (ADMIN, ROOT 권한 필요)",
+                "폐기합니다. 이미 발급된 access token은 만료까지 유효합니다. 졸업생·자퇴생이 포함되면 전체 요청을 거부합니다. (ADMIN, ROOT 권한 필요)",
     )
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "401", description = "인증 정보가 없거나 유효하지 않음", content = [Content()]),
             ApiResponse(responseCode = "204", description = "요청 등록 성공", content = [Content()]),
             ApiResponse(responseCode = "403", description = "ADMIN, ROOT 권한이 없음", content = [Content()]),
-            ApiResponse(responseCode = "400", description = "잘못된 요청 (검증 실패)", content = [Content()]),
+            ApiResponse(responseCode = "400", description = "검증 실패 또는 졸업생·자퇴생이 포함됨", content = [Content()]),
             ApiResponse(responseCode = "404", description = "존재하지 않는 학생이 포함됨", content = [Content()]),
         ],
     )
