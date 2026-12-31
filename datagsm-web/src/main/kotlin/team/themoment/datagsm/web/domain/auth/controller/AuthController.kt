@@ -166,7 +166,7 @@ class AuthController(
         value = [
             ApiResponse(responseCode = "200", description = "API 키 권한 범위 수정 성공"),
             ApiResponse(responseCode = "400", description = "요청 검증 실패 / 키를 발급한 계정에 허용되지 않는 scope", content = [Content()]),
-            ApiResponse(responseCode = "404", description = "API 키를 찾을 수 없음", content = [Content()]),
+            ApiResponse(responseCode = "404", description = "API 키를 찾을 수 없음 / 계정을 찾을 수 없음", content = [Content()]),
             ApiResponse(responseCode = "403", description = "관리자 권한 없음", content = [Content()]),
             ApiResponse(responseCode = "401", description = "인증 실패", content = [Content()]),
         ],
