@@ -85,6 +85,7 @@ class RequireMfaConventionTest :
                         "POST /v1/projects/{projectId}/reactivate",
                         "POST /v1/projects/requests/{requestId}/reject",
                         "POST /v1/projects/deletion-requests/{requestId}/reject",
+                        "POST /v1/students/requests/{requestId}/reject",
                     ),
                 "본인 정보 중 위험이 낮은 값" to listOf("PATCH /v1/students/me/specialty", "PATCH /v1/students/me/github-id"),
                 "관리자 승인을 거치는 신청" to
@@ -94,6 +95,7 @@ class RequireMfaConventionTest :
                         "POST /v1/students/me/projects/{projectId}/deletion-requests",
                         "POST /v1/students/me/projects/{projectId}/deletion-permission/transfer",
                         "POST /v1/students/me/projects/icons/upload-url",
+                        "POST /v1/students/me/requests",
                     ),
                 "GitHub에서 PR로 검토한 뒤 반영됨" to
                     listOf(

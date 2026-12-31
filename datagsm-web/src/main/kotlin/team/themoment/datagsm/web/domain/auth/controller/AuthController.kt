@@ -182,6 +182,7 @@ class AuthController(
             ApiResponse(responseCode = "401", description = "인증 실패", content = [Content()]),
         ],
     )
+    @RequireMfa
     @PatchMapping("/api-keys/{apiKeyId}/scopes")
     fun modifyApiKeyScopesById(
         @Parameter(description = "권한 범위를 수정할 API 키 ID", required = true)
