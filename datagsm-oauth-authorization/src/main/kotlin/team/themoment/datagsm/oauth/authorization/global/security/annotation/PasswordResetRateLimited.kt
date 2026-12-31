@@ -17,4 +17,8 @@ enum class PasswordResetRateLimitType(
     LOGIN("rate_limit:login:"),
     MFA_SEND("rate_limit:mfa:send:"),
     MFA_VERIFY("rate_limit:mfa:verify:"),
+
+    // 로그인 추가 인증은 비밀번호만 알아도 시도할 수 있어, 다른 추가 인증의 한도를 깎지 못하게 따로 센다.
+    MFA_LOGIN_SEND("rate_limit:mfa_login:send:"),
+    MFA_LOGIN_VERIFY("rate_limit:mfa_login:verify:"),
 }

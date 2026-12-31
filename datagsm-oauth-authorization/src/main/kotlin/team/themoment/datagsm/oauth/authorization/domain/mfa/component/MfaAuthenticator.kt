@@ -15,7 +15,7 @@ import team.themoment.datagsm.oauth.authorization.global.util.EmailCodeGenerator
 import team.themoment.sdk.exception.ExpectedException
 
 /**
- * 추가 인증의 요청과 검증. 중요 작업과 로그인이 같은 수단·한도를 쓰도록 한곳에 모은다.
+ * 추가 인증의 요청과 검증. 중요 작업과 로그인이 같은 규칙을 쓰도록 한곳에 모은다.
  */
 @Component
 class MfaAuthenticator(
@@ -42,7 +42,9 @@ class MfaAuthenticator(
             )
         }
 
-        if (!passwordResetRateLimitService.tryConsume(account.email, PasswordResetRateLimitType.MFA_SEND).consumed) {
+        val sendLimit =
+            if (purpose == MfaChallengePurpose.LOGIN) PasswordResetRateLimitType.MFA_LOGIN_SEND else PasswordResetRateLimitType.MFA_SEND
+        if (!passwordResetRateLimitService.tryConsume(account.email, sendLimit).consumed) {
             throw ExpectedException("인증 코드 발송 횟수를 초과했습니다. 잠시 후 다시 시도해주세요.", HttpStatus.TOO_MANY_REQUESTS)
         }
         val code = EmailCodeGenerator.generate()
@@ -59,7 +61,9 @@ class MfaAuthenticator(
         code: String?,
         credential: Map<String, Any?>?,
     ) {
-        if (!passwordResetRateLimitService.tryConsume(account.email, PasswordResetRateLimitType.MFA_VERIFY).consumed) {
+        val verifyLimit =
+            if (purpose == MfaChallengePurpose.LOGIN) PasswordResetRateLimitType.MFA_LOGIN_VERIFY else PasswordResetRateLimitType.MFA_VERIFY
+        if (!passwordResetRateLimitService.tryConsume(account.email, verifyLimit).consumed) {
             throw ExpectedException("추가 인증 시도 횟수를 초과했습니다. 잠시 후 다시 시도해주세요.", HttpStatus.TOO_MANY_REQUESTS)
         }
         val challenge = mfaChallengeManager.get(challengeId, purpose, account.email, boundTokenHash)
@@ -76,7 +80,7 @@ class MfaAuthenticator(
 
         mfaChallengeManager.consume(challenge)
         // 성공한 시도까지 세면 정상 사용자가 인증을 반복하다 막힌다.
-        passwordResetRateLimitService.refund(account.email, PasswordResetRateLimitType.MFA_VERIFY)
+        passwordResetRateLimitService.refund(account.email, verifyLimit)
     }
 
     private fun verifyEmailCode(
