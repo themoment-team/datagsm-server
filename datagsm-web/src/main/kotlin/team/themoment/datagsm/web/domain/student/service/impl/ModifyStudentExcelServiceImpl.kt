@@ -35,7 +35,7 @@ class ModifyStudentExcelServiceImpl(
     private val clubJpaRepository: ClubJpaRepository,
     private val applicationEventPublisher: ApplicationEventPublisher,
 ) : ModifyStudentExcelService {
-    private val dataFormatter = DataFormatter()
+    private val dataFormatter = DataFormatter().apply { setUseCachedValuesForFormulaCells(true) }
 
     @Transactional
     override fun execute(file: MultipartFile): CommonApiResponse<Nothing> {
@@ -53,6 +53,13 @@ class ModifyStudentExcelServiceImpl(
                 "엑셀 내 모든 학번이 비어있습니다.",
                 HttpStatus.BAD_REQUEST,
             )
+        }
+
+        if (excelData.any { it.name.length > 30 }) {
+            throw ExpectedException("학생 이름은 30자를 넘을 수 없습니다.", HttpStatus.BAD_REQUEST)
+        }
+        if (excelData.any { it.email.length > 50 }) {
+            throw ExpectedException("이메일은 50자를 넘을 수 없습니다.", HttpStatus.BAD_REQUEST)
         }
 
         val duplicatesStudentNumber =
